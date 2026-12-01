@@ -1,0 +1,40 @@
+name: Shillong Evening Daily Analysis and Result Report
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/shillong-evening-analysis.yml'
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shillong-evening-analysis-publisher
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Publish today's Shillong Evening analysis and result report when ready
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "::error::Missing GitHub Actions secret TELEGRAM_BOT_TOKEN"
+            exit 1
+          fi
+          curl --fail --silent --show-error --retry 2 \
+            --request POST \
+            --header "Content-Type: application/json" \
+            --header "apikey: sb_publishable_Z2ij7JqELoVfBQ75wrSrFg_bKDt3aj1" \
+            --header "Authorization: Bearer sb_publishable_Z2ij7JqELoVfBQ75wrSrFg_bKDt3aj1" \
+            --header "x-redeem-telegram-token: $TELEGRAM_BOT_TOKEN" \
+            --data '{"action":"shillong_evening_analysis_publisher"}' \
+            "https://qzbqmbrzmfggzzeufkyh.supabase.co/functions/v1/account-api"
