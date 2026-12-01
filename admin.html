@@ -666,7 +666,35 @@
       finally { button.disabled = false; button.textContent = '✨ GENERATE COMMON REDEEM CODE'; }
     }
 
-    function switchTab(tabId) {
+    let adminCurrentTab = 'results';
+    let adminHandlingPopstate = false;
+
+    // Keep Android/browser Back navigation inside the admin panel.
+    // Tab changes create admin-only history entries; leaving the panel is blocked.
+    (function initializeAdminBackNavigation() {
+      const initialTab = location.hash.startsWith('#admin-')
+        ? location.hash.slice(7) : 'results';
+      adminCurrentTab = document.getElementById('tabContent_' + initialTab) ? initialTab : 'results';
+      history.replaceState({ adminPanel: true, adminTab: adminCurrentTab }, '', '#admin-' + adminCurrentTab);
+      history.pushState({ adminPanel: true, adminTab: adminCurrentTab, guard: true }, '', '#admin-' + adminCurrentTab);
+      window.addEventListener('popstate', (event) => {
+        if (event.state && event.state.adminPanel) {
+          adminHandlingPopstate = true;
+          adminCurrentTab = event.state.adminTab || 'results';
+          switchTab(adminCurrentTab, true);
+          adminHandlingPopstate = false;
+        } else {
+          history.pushState({ adminPanel: true, adminTab: adminCurrentTab, guard: true }, '', '#admin-' + adminCurrentTab);
+        }
+      });
+    })();
+
+    function switchTab(tabId, fromHistory = false) {
+      if (!document.getElementById('tabContent_' + tabId)) return;
+      if (!fromHistory && !adminHandlingPopstate && tabId !== adminCurrentTab) {
+        history.pushState({ adminPanel: true, adminTab: tabId }, '', '#admin-' + tabId);
+      }
+      adminCurrentTab = tabId;
       document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
       document.querySelectorAll('.admin-tab-btn').forEach(el => {
         el.className = "admin-tab-btn flex-1 py-2 px-3 rounded-xl text-slate-300 hover:text-white transition whitespace-nowrap";
