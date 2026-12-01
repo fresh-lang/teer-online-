@@ -977,6 +977,10 @@
             </label>
             <input type="number" id="depositAmountInput" value="500" min="100" max="5000" step="1" oninput="validateQrPayAmount()" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-bold text-teal-950 outline-none focus:border-teal-700">
             <p class="text-[10px] text-slate-500 mt-1">QR Pay minimum ₹100 • maximum ₹5,000.</p>
+            <button type="button" onclick="saveQrAndOpenPayment()" class="w-full mt-2 py-3 rounded-xl bg-blue-700 text-white font-black text-sm shadow flex items-center justify-center gap-2">
+              <i class="fa-solid fa-download"></i> Save QR &amp; Pay
+            </button>
+            <p class="text-[10px] text-blue-800 mt-1">QR image will be saved, then your UPI payment option will open with this amount.</p>
           </div>
           <input type="hidden" id="depositUpiSelectedAmount" value="500">
 
@@ -985,7 +989,15 @@
             <button type="button" onclick="openUpiAppChooser()" class="w-full py-3 rounded-xl bg-emerald-700 text-white font-black text-sm shadow flex items-center justify-center gap-2">
               <i class="fa-solid fa-mobile-screen-button"></i> Pay with UPI App
             </button>
-            <p class="text-[10px] text-emerald-800">Android will try to open the chooser for UPI apps available on your phone. Complete the payment in your app, then return here.</p>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="openSpecificUpiApp('paytm')" class="py-2.5 rounded-xl border border-sky-300 bg-white text-sky-800 font-black text-xs shadow-sm flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-wallet"></i> Paytm
+              </button>
+              <button type="button" onclick="openSpecificUpiApp('phonepe')" class="py-2.5 rounded-xl border border-violet-300 bg-white text-violet-800 font-black text-xs shadow-sm flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-mobile-screen-button"></i> PhonePe
+              </button>
+            </div>
+            <p class="text-[10px] text-emerald-800">Choose an app directly, complete the payment, then return here and submit your UTR.</p>
           </div>
           <div>
             <label class="text-xs font-bold text-slate-700 block mb-1">Enter 12-Digit UTR / Transaction Ref Number:</label>
@@ -2464,6 +2476,55 @@
       const upiUri = 'upi://pay?' + params.toString();
       // User gesture opens Android's registered UPI handler/chooser. No payment is confirmed here.
       window.location.href = upiUri;
+    }
+    function openSpecificUpiApp(app) {
+      const amount = Number(document.getElementById('depositUpiSelectedAmount')?.value || 0);
+      if (!Number.isInteger(amount) || amount < 100 || amount > 10000) {
+        alert('Please select a valid UPI amount first.');
+        return;
+      }
+      const params = new URLSearchParams({
+        pa: currentDepositUpi, pn: 'TeerOnline', am: String(amount),
+        cu: 'INR', tn: 'Teer Online Deposit'
+      }).toString();
+      const scheme = app === 'paytm' ? 'paytmmp://pay?' : 'phonepe://pay?';
+      // Open only the requested app; payment is not confirmed until the UTR is verified.
+      window.location.href = scheme + params;
+    }
+    async function saveQrAndOpenPayment() {
+      const input = document.getElementById('depositAmountInput');
+      const amount = Number(input?.value || 0);
+      if (!Number.isInteger(amount) || amount < 100 || amount > 5000) {
+        if (input) { input.setCustomValidity('Enter ₹100 to ₹5,000'); input.reportValidity(); }
+        return;
+      }
+      const qr = document.getElementById('depositStaticQrImg');
+      if (!qr || qr.classList.contains('hidden') || !qr.src) {
+        alert('QR image is not available. Please contact support.');
+        return;
+      }
+      try {
+        const response = await fetch(qr.src, { mode: 'cors', cache: 'no-store' });
+        if (!response.ok) throw new Error('QR download failed');
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = 'TeerOnline-QR-Pay.png';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
+      } catch (error) {
+        // Cross-origin storage may block automatic download; keep the payment flow usable.
+        alert('QR auto-save was blocked by the browser. Opening the QR image so you can save it manually.');
+        window.open(qr.src, '_blank');
+      }
+      const params = new URLSearchParams({
+        pa: currentDepositUpi, pn: 'TeerOnline', am: String(amount),
+        cu: 'INR', tn: 'Teer Online QR Deposit'
+      });
+      window.location.href = 'upi://pay?' + params.toString();
     }
     function copyDepositUpi() {
       navigator.clipboard.writeText(currentDepositUpi);
