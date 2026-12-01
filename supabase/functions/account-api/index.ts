@@ -1645,6 +1645,69 @@ async function searchSupportWeb(query: string) {
   };
 }
 
+
+async function fetchLiveCommonNumbers(selectedMarket: string): Promise<string> {
+  const urls = [
+    "https://teerresults.net/shillong-teer-hit-number/",
+    "https://shillongteergrounds.in/shillong-khanapara-teer-common-number/",
+  ];
+  const nowParts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric",
+  }).formatToParts(new Date());
+  const part = (type: string) => nowParts.find((p) => p.type === type)?.value ?? "";
+  const day = String(Number(part("day")));
+  const todayForms = [
+    day + " " + part("month") + " " + part("year"),
+    part("day") + " " + part("month") + " " + part("year"),
+    part("day") + "-" + part("month") + "-" + part("year"),
+    part("day") + "/" + part("month") + "/" + part("year"),
+    part("year") + "-" + new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", month: "2-digit" }).format(new Date()) + "-" + part("day"),
+  ].map((v) => v.toLowerCase());
+  const marketAliases: Record<string, string[]> = {
+    "Shilong Morning Teer": ["shillong morning", "shilong morning"],
+    "Khanapara Morning Teer": ["khanapara morning"],
+    "Shillong Teer (Evening)": ["shillong evening"],
+    "Khanapara Teer (Evening)": ["khanapara evening"],
+    "Shillong Night Teer": ["shillong night"],
+    "Khanapara Night Teer": ["khanapara night"],
+  };
+  const aliases = marketAliases[selectedMarket] ?? [];
+  if (!aliases.length) return "Data Not Available";
+  for (const url of urls) {
+    try {
+      const response = await fetch(url, {
+        headers: { "User-Agent": "TeerOnlineSupport/1.0", "Accept": "text/html", "Cache-Control": "no-cache" },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) continue;
+      const html = await response.text();
+      const plain = htmlToPlainText(html).replace(/\s+/g, " ");
+      const lower = plain.toLowerCase();
+      for (const alias of aliases) {
+        let marketAt = lower.indexOf(alias);
+        while (marketAt >= 0) {
+          const start = Math.max(0, marketAt - 120);
+          const end = Math.min(plain.length, marketAt + 1800);
+          const section = plain.slice(start, end);
+          const sectionLower = section.toLowerCase();
+          const dateFound = todayForms.some((d) => sectionLower.includes(d));
+          if (dateFound && /direct\s*numbers?/i.test(section) && /house/i.test(section) && /ending/i.test(section)) {
+            const directAt = sectionLower.indexOf("direct number");
+            const excerpt = section.slice(Math.max(0, directAt - 100), Math.min(section.length, directAt + 900));
+            return "Source: " + url + "\nMarket: " + selectedMarket + "\nDate: " + todayForms[0] + "\n" + excerpt.trim() +
+              "\nFR/SR percentage: " + (/\b(?:FR|SR)\s*%|percentage\s*[:=]/i.test(excerpt) ? "See source data above" : "Data Not Available (source does not publish it)");
+          }
+          marketAt = lower.indexOf(alias, marketAt + alias.length);
+        }
+      }
+    } catch (error) {
+      console.warn("Live common-number source unavailable:", url, error);
+    }
+  }
+  return "Data Not Available — dono specified source pages par " + selectedMarket +
+    " ke liye aaj ki exact date ka verified Direct Numbers / House / Ending row nahi mila. Purani date ya doosre market ka data use nahi kiya gaya.";
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get("Origin");
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
@@ -2579,13 +2642,24 @@ Deno.serve(async (req) => {
           "\nIf money was deducted but not credited, type “connect me to an agent” and share your UTR.";
       } else if (/HOUSE_ENDING_TODAY/.test(message)) {
         const selectedMarket = message.match(/(Shilong Morning Teer|Khanapara Morning Teer|Shillong Teer \(Evening\)|Khanapara Teer \(Evening\)|Shillong Night Teer|Khanapara Night Teer)/i)?.[0] ?? "";
-        const indiaParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
-        const today = [indiaParts.find(p => p.type === "year")?.value, indiaParts.find(p => p.type === "month")?.value, indiaParts.find(p => p.type === "day")?.value].join("-");
-        reply = "House & Ending Today — " + (selectedMarket || "Selected market") + " — " + today + "\nData Not Available. The supplied common-number pages do not currently publish a verifiable House and Ending row for this exact market and date. No older date or other market will be substituted.";
+        reply = "House & Ending Today\n" + (selectedMarket ? await fetchLiveCommonNumbers(selectedMarket) : "Please select one exact market.");
       } else {
         const isTeerTopic = /teer|archery|assam|shillong|khanapara|fr\b|sr\b|first round|second round|guti|hit number|dream number|previous result|result history|common number|frequency|market/.test(q);
         if (!isTeerTopic) {
           reply = "I am Teer Online Support. I can help only with Assam traditional archery Teer: Shillong Teer, Khanapara Teer, FR/SR results, previous-result history, Guti frequency and traditional dream-number chart context. I do not answer unrelated company, business or general web-search questions.";
+        } else if (/hit|guti|common number|direct number|house|ending/i.test(q)) {
+          const knownMarkets = [
+            "Shilong Morning Teer", "Khanapara Morning Teer", "Shillong Teer (Evening)",
+            "Khanapara Teer (Evening)", "Shillong Night Teer", "Khanapara Night Teer",
+          ];
+          const selectedMarket = knownMarkets.find((name) => {
+            const words = name.toLowerCase().replace(/\\s*\\([^)]*\\)/g, "");
+            const marketWords = words.split(/\\s+/).filter((w) => w !== "teer");
+            return marketWords.every((w) => q.includes(w));
+          }) ?? "";
+          reply = selectedMarket
+            ? "Live source search — " + (await fetchLiveCommonNumbers(selectedMarket))
+            : "Please mention one exact market: Shillong Morning, Shillong Evening, Shillong Night, Khanapara Morning, Khanapara Evening or Khanapara Night. I will search only the two approved source pages and today's date.";
         } else {
           const knownMarkets = [
             "Shilong Morning Teer",
