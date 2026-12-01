@@ -620,6 +620,23 @@
             <button type="button" onclick="document.getElementById('chatInput').value='Dream number analysis';document.querySelector('#screen-support form').requestSubmit();" class="bg-violet-50 text-violet-800 border border-violet-200 rounded-lg p-2 text-[10px] font-bold">Dream Number</button>
             <button type="button" onclick="document.getElementById('chatInput').value='1 Guti Direct Analysis previous results';document.querySelector('#screen-support form').requestSubmit();" class="bg-sky-50 text-sky-800 border border-sky-200 rounded-lg p-2 text-[10px] font-bold">1 Guti Direct Analysis</button>
           </div>
+          <div id="aiRecommendationTools" class="hidden border border-teal-100 bg-teal-50 rounded-xl p-2 space-y-2">
+            <label for="aiMarketSelect" class="block text-[10px] font-bold text-teal-950">Select market for analysis</label>
+            <select id="aiMarketSelect" class="w-full border border-teal-200 bg-white rounded-lg p-2 text-xs font-semibold">
+              <option value="Shilong Morning Teer">Shillong Morning</option>
+              <option value="Khanapara Morning Teer">Khanapara Morning</option>
+              <option value="Shillong Teer (Evening)">Shillong Evening</option>
+              <option value="Khanapara Teer (Evening)">Khanapara Evening</option>
+              <option value="Shillong Night Teer">Shillong Night</option>
+              <option value="Khanapara Night Teer">Khanapara Night</option>
+            </select>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" onclick="runAiRecommendation('agent')" class="bg-teal-900 text-amber-300 rounded-lg p-2 text-[10px] font-bold">Agent Chat</button>
+              <button type="button" onclick="runAiRecommendation('hit')" class="bg-amber-100 text-amber-900 border border-amber-200 rounded-lg p-2 text-[10px] font-bold">Hit Guti</button>
+              <button type="button" onclick="runAiRecommendation('dream')" class="bg-violet-100 text-violet-900 border border-violet-200 rounded-lg p-2 text-[10px] font-bold">Dream Number</button>
+              <button type="button" onclick="runAiRecommendation('house')" class="bg-sky-100 text-sky-900 border border-sky-200 rounded-lg p-2 text-[10px] font-bold">House &amp; Ending Today</button>
+            </div>
+          </div>
           <div id="chatMessages" class="flex-1 overflow-y-auto space-y-2.5 pr-1 text-xs">
             <div data-role="assistant" class="bg-slate-100 text-slate-700 p-2.5 rounded-2xl rounded-tl-none max-w-[85%]">
               Hello, I am Teer Online AI Support.
@@ -3087,6 +3104,19 @@
       openAgentChat('general');
     }
 
+    function runAiRecommendation(kind) {
+      const market = document.getElementById('aiMarketSelect')?.value || 'Shilong Morning Teer';
+      if (kind === 'agent') { openAgentChat('general'); return; }
+      const labels = {
+        hit: 'Hit Guti historical frequency analysis',
+        dream: 'Dream Number chart analysis',
+        house: 'HOUSE_ENDING_TODAY'
+      };
+      const input = document.getElementById('chatInput');
+      input.value = market + ' — ' + labels[kind] + (kind === 'house' ? ' for today only' : '');
+      document.querySelector('#screen-support form').requestSubmit();
+    }
+
     async function handleSendChat(e) {
       e.preventDefault();
       const input = document.getElementById('chatInput');
@@ -3133,6 +3163,8 @@
         const history = [...container.querySelectorAll('[data-role]')].slice(-8).map(el => ({ role: el.dataset.role, content: el.innerText }));
         const result = await accountApi('ai_support_chat', { message, history });
         addBubble('assistant', result.reply || 'No reply received.');
+        const toolsPanel = document.getElementById('aiRecommendationTools');
+        if (toolsPanel) toolsPanel.classList.remove('hidden');
         if (result.limitReached) {
           const limitBubble = document.createElement('div');
           limitBubble.className = 'bg-slate-100 p-2.5 rounded-2xl rounded-tl-none max-w-[90%]';
@@ -3159,6 +3191,7 @@
     }
 
     function resetChat() {
+      document.getElementById('aiRecommendationTools')?.classList.add('hidden');
       document.getElementById('chatMessages').innerHTML = `
         <div data-role="assistant" class="bg-slate-100 text-slate-700 p-2.5 rounded-2xl rounded-tl-none max-w-[85%]">
           Hello, I am Teer Online AI Support.
