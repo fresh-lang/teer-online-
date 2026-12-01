@@ -630,6 +630,8 @@
               <option value="Shillong Night Teer">Shillong Night</option>
               <option value="Khanapara Night Teer">Khanapara Night</option>
             </select>
+            <label for="aiSearchDate" class="block text-[10px] font-bold text-teal-950 mt-2">Search date</label>
+            <input id="aiSearchDate" type="date" class="w-full border border-teal-200 bg-white rounded-lg p-2 text-xs font-semibold" />
             <div class="grid grid-cols-2 gap-1.5">
               <button type="button" onclick="runAiRecommendation('agent')" class="bg-teal-900 text-amber-300 rounded-lg p-2 text-[10px] font-bold">Agent Chat</button>
               <button type="button" onclick="runAiRecommendation('hit')" class="bg-amber-100 text-amber-900 border border-amber-200 rounded-lg p-2 text-[10px] font-bold">Hit Guti</button>
@@ -3104,6 +3106,7 @@
       openAgentChat('general');
     }
 
+    (function initAiSearchDate(){ const d=document.getElementById('aiSearchDate'); if(d) d.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); })();
     function runAiRecommendation(kind) {
       const market = document.getElementById('aiMarketSelect')?.value || 'Shilong Morning Teer';
       if (kind === 'agent') { openAgentChat('general'); return; }
@@ -3113,7 +3116,8 @@
         house: 'HOUSE_ENDING_TODAY'
       };
       const input = document.getElementById('chatInput');
-      input.value = market + ' — ' + labels[kind] + (kind === 'house' ? ' for today only' : '');
+      const selectedDate = document.getElementById('aiSearchDate')?.value || new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+      input.value = market + ' — ' + labels[kind] + ' DATE=' + selectedDate;
       document.querySelector('#screen-support form').requestSubmit();
     }
 
@@ -3166,20 +3170,15 @@
         const toolsPanel = document.getElementById('aiRecommendationTools');
         if (toolsPanel) toolsPanel.classList.remove('hidden');
         if (result.limitReached) {
-          const limitBubble = document.createElement('div');
-          limitBubble.className = 'bg-slate-100 p-2.5 rounded-2xl rounded-tl-none max-w-[90%]';
-          const link = document.createElement('button');
-          link.type = 'button';
-          link.textContent = 'Open Agent Chat';
-          link.style.cssText = 'display:inline-block;padding:9px 14px;border-radius:10px;background:#073b3b;color:#f4c34e;font-weight:700';
-          link.addEventListener('click', () => openAgentChat('general'));
-          limitBubble.appendChild(link);
-          container.appendChild(limitBubble);
-          container.scrollTop = container.scrollHeight;
+          const limitBubble = document.createElement('div'); limitBubble.className='bg-amber-50 border border-amber-200 text-amber-950 p-3 rounded-2xl max-w-[92%] space-y-2';
+          const note=document.createElement('p'); note.className='text-xs font-semibold'; note.textContent='Aaj ke 8 free AI searches khatam ho gaye. Deposit karein ya Agent Chat se help lein.';
+          const depositBtn=document.createElement('button'); depositBtn.type='button'; depositBtn.textContent='Deposit Now'; depositBtn.className='mr-2 px-3 py-2 rounded-lg bg-teal-900 text-white text-xs font-bold'; depositBtn.addEventListener('click',()=>openDepositModal());
+          const agentBtn=document.createElement('button'); agentBtn.type='button'; agentBtn.textContent='Agent Chat'; agentBtn.className='px-3 py-2 rounded-lg bg-amber-200 text-amber-950 text-xs font-bold'; agentBtn.addEventListener('click',()=>openAgentChat('deposit'));
+          limitBubble.append(note,depositBtn,agentBtn); container.appendChild(limitBubble); container.scrollTop=container.scrollHeight;
         } else if (result.usage) {
           const usageNote = document.createElement('div');
           usageNote.className = 'text-slate-500 text-[11px] ml-2';
-          usageNote.textContent = 'Today’s free AI searches: ' + result.usage.used + '/5 used · ' + result.usage.remaining + ' left';
+          usageNote.textContent = 'Today’s free AI searches: ' + result.usage.used + '/8 used · ' + result.usage.remaining + ' left';
           container.appendChild(usageNote);
           container.scrollTop = container.scrollHeight;
         }
