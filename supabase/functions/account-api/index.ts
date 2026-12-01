@@ -2577,6 +2577,11 @@ Deno.serve(async (req) => {
         reply = "Deposit help: submit the correct UTR/reference number and payment screenshot in Wallet → Deposit. " +
           (data?.length ? "Your latest deposit requests:\n" + data.map((x: any) => "₹" + Number(x.amount).toFixed(2) + " — " + String(x.status) + " (UTR: " + String(x.utr || "not available") + ")").join("\n") : "I could not find a deposit request on your account yet.") +
           "\nIf money was deducted but not credited, type “connect me to an agent” and share your UTR.";
+      } else if (/HOUSE_ENDING_TODAY/.test(message)) {
+        const selectedMarket = message.match(/(Shilong Morning Teer|Khanapara Morning Teer|Shillong Teer \(Evening\)|Khanapara Teer \(Evening\)|Shillong Night Teer|Khanapara Night Teer)/i)?.[0] ?? "";
+        const indiaParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+        const today = [indiaParts.find(p => p.type === "year")?.value, indiaParts.find(p => p.type === "month")?.value, indiaParts.find(p => p.type === "day")?.value].join("-");
+        reply = "House & Ending Today — " + (selectedMarket || "Selected market") + " — " + today + "\nData Not Available. The supplied common-number pages do not currently publish a verifiable House and Ending row for this exact market and date. No older date or other market will be substituted.";
       } else {
         const isTeerTopic = /teer|archery|assam|shillong|khanapara|fr\b|sr\b|first round|second round|guti|hit number|dream number|previous result|result history|common number|frequency|market/.test(q);
         if (!isTeerTopic) {
