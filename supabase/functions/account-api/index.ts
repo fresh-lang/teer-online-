@@ -724,7 +724,7 @@ function parseGroundsMarketCard(
   dynamicTimes = false,
 ) {
   const escapePattern = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const token = "(\\d{2}|\\*\\*|off|soon|pending|awaiting|--|xx)";
+  const token = "(\d{2}|\\*\\*|off|soon|pending|awaiting|--|xx)";
   const lowerPlain = plain.toLowerCase();
   const headingIndex = lowerPlain.indexOf(heading.toLowerCase());
   if (headingIndex < 0) {
@@ -741,7 +741,7 @@ function parseGroundsMarketCard(
   const sectionEnd = nextStarts.length ? Math.min(...nextStarts) : Math.min(plain.length, headingIndex + 1800);
   const section = plain.slice(headingIndex, sectionEnd);
   const dateMatch = section.match(new RegExp(
-    escapePattern(heading) + "\\s*[-–:]\\s*(\\d{2}[.\\/-]\\d{2}[.\\/-]\\d{4})", "i",
+    escapePattern(heading) + "\\s*[-–:]\\s*(\d{2}[.\\/-]\d{2}[.\\/-]\d{4})", "i",
   ));
   // Shillong Evening's displayed round times can change. Match the FR/SR
   // labels without pinning the parser to clock text; keep fixed-time matching
@@ -911,7 +911,7 @@ async function fetchKhanaparaSessionPreview(
   const section = plain.slice(start, endCandidate >= 0 ? endCandidate : Math.min(plain.length, start + 2200));
   const dateMatch = section.match(/Khanapara (?:Morning|Night) Result\s*[-–:]\s*(\d{2}[.\/-]\d{2}[.\/-]\d{4})/i);
   const date = dateMatch ? parseGroundDate(dateMatch[1]) : "";
-  const resultToken = "(\\d{2}|\\*\\*|off|soon|pending|awaiting|--|xx)";
+  const resultToken = "(\d{2}|\\*\\*|off|soon|pending|awaiting|--|xx)";
   const resultPattern = new RegExp("F\\/R(?:\\s*\\([^)]*\\))?\\s*\\|\\s*S\\/R(?:\\s*\\([^)]*\\))?\\s*" + resultToken + "\\s*\\|\\s*" + resultToken, "i");
   const values = section.match(resultPattern);
   const fr = values?.[1] && /^\d{2}$/.test(values[1]) ? values[1] : undefined;
@@ -965,9 +965,9 @@ async function fetchKhanaparaNightPreferredPreview(): Promise<{
   const dateMatch = section.match(/(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})/i);
   const monthIndex = dateMatch ? ["january","february","march","april","may","june","july","august","september","october","november","december"].indexOf(dateMatch[2].toLowerCase()) + 1 : 0;
   const date = dateMatch ? dateMatch[1].padStart(2, "0") + "/" + String(monthIndex).padStart(2, "0") + "/" + dateMatch[3] : "";
-  const roundToken = "(\\d{2}|\\*\\*|off|soon|pending|awaiting|--|xx)";
-  const frMatch = section.match(new RegExp("FR(?:\\s*\\([^)]*\\))?\\s*(?:\\d{1,2}:\\d{2}\\s*(?:AM|PM)\\s*)?" + roundToken, "i"));
-  const srMatch = section.match(new RegExp("SR(?:\\s*\\([^)]*\\))?\\s*(?:\\d{1,2}:\\d{2}\\s*(?:AM|PM)\\s*)?" + roundToken, "i"));
+  const roundToken = "(\d{2}|\\*\\*|off|soon|pending|awaiting|--|xx)";
+  const frMatch = section.match(new RegExp("FR(?:\\s*\\([^)]*\\))?\\s*(?:\d{1,2}:\d{2}\\s*(?:AM|PM)\\s*)?" + roundToken, "i"));
+  const srMatch = section.match(new RegExp("SR(?:\\s*\\([^)]*\\))?\\s*(?:\d{1,2}:\d{2}\\s*(?:AM|PM)\\s*)?" + roundToken, "i"));
   const fr = frMatch?.[1] ?? "";
   const sr = srMatch?.[1] ?? "";
   const today = new Intl.DateTimeFormat("en-GB", {
@@ -1126,10 +1126,10 @@ async function fetchKhanaparaSecondaryPreview(
   // Read the result token after the optional round clock. The negative
   // lookahead prevents a clock such as "SR 11:30 AM" from being misread
   // as result "11" when the SR result has not been published yet.
-  const roundToken = "(\\d{2}|\\*\\*|off|soon|pending|awaiting|--|xx)";
+  const roundToken = "(\d{2}|\\*\\*|off|soon|pending|awaiting|--|xx)";
   const readRound = (label: "FR" | "SR") => {
     const match = section.match(new RegExp(
-      label + "\\s*[·•]?\\s*(?:\\d{1,2}:\\d{2}\\s*(?:AM|PM)\\s*)?(?!\\d{1,2}:\\d{2}\\s*(?:AM|PM))" + roundToken,
+      label + "\\s*[·•]?\\s*(?:\d{1,2}:\d{2}\\s*(?:AM|PM)\\s*)?(?!\d{1,2}:\d{2}\\s*(?:AM|PM))" + roundToken,
       "i",
     ));
     return match?.[1] ?? "";
@@ -1208,9 +1208,9 @@ async function fetchKhanaparaTertiaryPreview(
     ? String(dateParts[1]).padStart(2, "0") + "/" + monthNameToNumber(dateParts[2]) + "/" + dateParts[3]
     : "";
 
-  const roundToken = "(\\d{2}|\\*\\*|off|soon|pending|awaiting|--|xx)";
-  const frMatch = section.match(new RegExp("FR(?:\\s*\\([^)]*\\))?\\s*(?:\\d{1,2}:\\d{2}\\s*(?:AM|PM)\\s*)?" + roundToken, "i"));
-  const srMatch = section.match(new RegExp("SR(?:\\s*\\([^)]*\\))?\\s*(?:\\d{1,2}:\\d{2}\\s*(?:AM|PM)\\s*)?" + roundToken, "i"));
+  const roundToken = "(\d{2}|\\*\\*|off|soon|pending|awaiting|--|xx)";
+  const frMatch = section.match(new RegExp("FR(?:\\s*\\([^)]*\\))?\\s*(?:\d{1,2}:\d{2}\\s*(?:AM|PM)\\s*)?" + roundToken, "i"));
+  const srMatch = section.match(new RegExp("SR(?:\\s*\\([^)]*\\))?\\s*(?:\d{1,2}:\d{2}\\s*(?:AM|PM)\\s*)?" + roundToken, "i"));
   const fr = frMatch?.[1] ?? "";
   const sr = srMatch?.[1] ?? "";
   const today = new Intl.DateTimeFormat("en-GB", {
@@ -1258,11 +1258,11 @@ async function fetchShillongMorningSourcePreview(): Promise<{
     const plain = htmlToPlainText(await sourceResponse.text());
     const headingIndex = plain.toLowerCase().indexOf("shillong morning result");
     const section = headingIndex >= 0 ? plain.slice(headingIndex, headingIndex + 1800) : "";
-    const valueToken = "(\\d{2}|\\*\\*|off|soon|pending|awaiting|--|xx)";
+    const valueToken = "(\d{2}|\\*\\*|off|soon|pending|awaiting|--|xx)";
     const frMatch = section.match(new RegExp("F\\/R(?:\\s*\\([^)]*\\))?\\s*[:|]?\\s*" + valueToken, "i"));
     const srMatch = section.match(new RegExp("S\\/R(?:\\s*\\([^)]*\\))?\\s*[:|]?\\s*" + valueToken, "i"));
-    const fr = frMatch && /^\\d{2}$/.test(frMatch[1]) ? frMatch[1] : undefined;
-    const sr = srMatch && /^\\d{2}$/.test(srMatch[1]) ? srMatch[1] : undefined;
+    const fr = frMatch && /^\d{2}$/.test(frMatch[1]) ? frMatch[1] : undefined;
+    const sr = srMatch && /^\d{2}$/.test(srMatch[1]) ? srMatch[1] : undefined;
     if (fr || sr) return { ready: true, status: "verified", market: SHILLONG_MORNING_MARKET, date: preview.page_date, ...(fr ? { fr } : {}), ...(sr ? { sr } : {}), source_updated_at: null, source_url: SHILLONG_MORNING_SOURCE_URL };
   }
   return preview;
@@ -1346,8 +1346,8 @@ async function fetchShillongNightSourcePreview(): Promise<{
     return { ready: false, status: "date_missing", market, source_updated_at: null, source_url: SHILLONG_NIGHT_SOURCE_URL };
   }
 
-  const roundToken = "(\\d{2}|\\*\\*|off|soon|pending|awaiting|--|xx)";
-  const roundPattern = new RegExp("\\bFR\\b(?:\\s*[-·•:]\\s*|\\s+)(?:\\([^)]*\\)\\s*)?(?:\\d{1,2}:\\d{2}\\s*(?:AM|PM)\\s*)?" + roundToken + "\\b[\\s\\S]{0,120}?\\bSR\\b(?:\\s*[-·•:]\\s*|\\s+)(?:\\([^)]*\\)\\s*)?(?:\\d{1,2}:\\d{2}\\s*(?:AM|PM)\\s*)?" + roundToken + "\\b", "i");
+  const roundToken = "(\d{2}|\\*\\*|off|soon|pending|awaiting|--|xx)";
+  const roundPattern = new RegExp("\\bFR\\b(?:\\s*[-·•:]\\s*|\\s+)(?:\\([^)]*\\)\\s*)?(?:\d{1,2}:\d{2}\\s*(?:AM|PM)\\s*)?" + roundToken + "\\b[\\s\\S]{0,120}?\\bSR\\b(?:\\s*[-·•:]\\s*|\\s+)(?:\\([^)]*\\)\\s*)?(?:\d{1,2}:\d{2}\\s*(?:AM|PM)\\s*)?" + roundToken + "\\b", "i");
   const pair = section.match(roundPattern);
   if (!pair) {
     return { ready: false, status: "awaiting_complete_same_date_pair", market, date, source_updated_at: null, source_url: SHILLONG_NIGHT_SOURCE_URL };
@@ -1646,22 +1646,24 @@ async function searchSupportWeb(query: string) {
 }
 
 
-async function fetchLiveCommonNumbers(selectedMarket: string): Promise<string> {
+async function fetchLiveCommonNumbers(selectedMarket: string, requestedDate?: string): Promise<string> {
   const urls = [
     "https://teerresults.net/shillong-teer-hit-number/",
     "https://shillongteergrounds.in/shillong-khanapara-teer-common-number/",
   ];
-  const nowParts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric",
-  }).formatToParts(new Date());
-  const part = (type: string) => nowParts.find((p) => p.type === type)?.value ?? "";
-  const day = String(Number(part("day")));
+  const dateMatch = String(requestedDate ?? "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const targetDate = dateMatch ? new Date(Date.UTC(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3]), 12)) : new Date();
+  const targetParts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric" }).formatToParts(targetDate);
+  const targetPart = (type: string) => targetParts.find((p) => p.type === type)?.value ?? "";
+  const day = String(Number(targetPart("day")));
   const todayForms = [
-    day + " " + part("month") + " " + part("year"),
-    part("day") + " " + part("month") + " " + part("year"),
-    part("day") + "-" + part("month") + "-" + part("year"),
-    part("day") + "/" + part("month") + "/" + part("year"),
-    part("year") + "-" + new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", month: "2-digit" }).format(new Date()) + "-" + part("day"),
+    day + " " + targetPart("month") + " " + targetPart("year"),
+    targetPart("day") + " " + targetPart("month") + " " + targetPart("year"),
+    targetPart("day") + "-" + targetPart("month") + "-" + targetPart("year"),
+    targetPart("day") + "/" + targetPart("month") + "/" + targetPart("year"),
+    targetPart("year") + "-" + targetPart("month") + "-" + targetPart("day"),
+    targetPart("day") + "-" + targetPart("month") + "-" + targetPart("year"),
+    targetPart("day") + "/" + targetPart("month") + "/" + targetPart("year"),
   ].map((v) => v.toLowerCase());
   const marketAliases: Record<string, string[]> = {
     "Shilong Morning Teer": ["shillong morning", "shilong morning"],
@@ -1692,9 +1694,9 @@ async function fetchLiveCommonNumbers(selectedMarket: string): Promise<string> {
           const sectionLower = section.toLowerCase();
           const dateFound = todayForms.some((d) => sectionLower.includes(d));
           if (dateFound && /direct\s*numbers?/i.test(section) && /house/i.test(section) && /ending/i.test(section)) {
-            const directAt = sectionLower.indexOf("direct number");
-            const excerpt = section.slice(Math.max(0, directAt - 100), Math.min(section.length, directAt + 900));
-            return "Source: " + url + "\nMarket: " + selectedMarket + "\nDate: " + todayForms[0] + "\n" + excerpt.trim() +
+            const directAt = sectionLower.indexOf("direct");
+            const excerpt = section.slice(Math.max(0, directAt - 100), Math.min(section.length, directAt + 1200));
+            return "Common Numbers\\nMarket: " + selectedMarket + "\nDate: " + targetPart("day") + "-" + targetPart("month") + "-" + targetPart("year") + "\n" + excerpt.trim() +
               "\nFR/SR percentage: " + (/\b(?:FR|SR)\s*%|percentage\s*[:=]/i.test(excerpt) ? "See source data above" : "Data Not Available (source does not publish it)");
           }
           marketAt = lower.indexOf(alias, marketAt + alias.length);
@@ -1706,6 +1708,109 @@ async function fetchLiveCommonNumbers(selectedMarket: string): Promise<string> {
   }
   return "Data Not Available — dono specified source pages par " + selectedMarket +
     " ke liye aaj ki exact date ka verified Direct Numbers / House / Ending row nahi mila. Purani date ya doosre market ka data use nahi kiya gaya.";
+}
+
+
+function shillongIndiaNow() {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return { date: get("year") + "-" + get("month") + "-" + get("day"), day: get("day"), month: get("month"), year: get("year"), hour: Number(get("hour")) };
+}
+function shillongRank(values: string[], limit: number) {
+  const counts = new Map<string, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit).map(([value]) => value);
+}
+async function calculateShillongEveningHistory() {
+  const { data, error } = await supabase.from("teer_result_history").select("result_date,fr,sr")
+    .eq("market", "Shillong Teer (Evening)").order("result_date", { ascending: false }).limit(30);
+  if (error) throw error;
+  const rows = (data ?? []).filter((r: any) => /^\d{4}-\d{2}-\d{2}$/.test(String(r.result_date)));
+  const nums = rows.flatMap((r: any) => [r.fr, r.sr]).map((v: unknown) => String(v ?? "").trim())
+    .filter((v: string) => /^\d{1,2}$/.test(v)).map((v: string) => v.padStart(2, "0"));
+  if (rows.length < 10 || nums.length < 20) throw new Error("Not enough Shillong Evening history");
+  return { sample_days: rows.length, sample_results: nums.length, from: rows[rows.length - 1].result_date, to: rows[0].result_date,
+    guti: shillongRank(nums, 5), house: shillongRank(nums.map((n) => n[0]), 3), ending: shillongRank(nums.map((n) => n[1]), 3) };
+}
+async function publishShillongEveningDailyAnalysis(token: string) {
+  const today = shillongIndiaNow();
+  // Forecasts are morning-only. The dedicated 08:00 IST trigger plus the
+  // five-minute poller may retry through 10:59 IST, but must never publish
+  // a missed forecast in the afternoon/evening.
+  const morningWindowOpen = today.hour >= 8 && today.hour < 11;
+  const { data: old, error: oldError } = await supabase.from("shillong_evening_daily_analysis").select("*").eq("analysis_date", today.date).maybeSingle();
+  if (oldError) throw oldError;
+  let row = old;
+  if (!row && !morningWindowOpen) {
+    return { forecast: today.hour < 8 ? "waiting_for_8am" : "missed_morning_window", result_report: "not_checked" };
+  }
+  if (!row) {
+    const analysis = await calculateShillongEveningHistory();
+    const { data: inserted, error: insertError } = await supabase.from("shillong_evening_daily_analysis")
+      .insert({ analysis_date: today.date, analysis }).select("*").single();
+    if (insertError) {
+      if (insertError.code === "23505") return { forecast: "claimed_by_another_run", result_report: "not_checked" };
+      throw insertError;
+    }
+    row = inserted;
+  }
+  let forecastSent = false;
+  if (row && !row.forecast_posted_at) {
+    const a = row.analysis as any;
+    const message = [
+      "🎯 <b>SHILLONG TEER EVENING — DAILY ANALYSIS</b>",
+      "📅 Date: <b>" + today.day + "-" + today.month + "-" + today.year + "</b>", "",
+      "🔢 <b>DIRECT GUTI:</b> " + (a.guti as string[]).join(", "),
+      "🏠 <b>HOUSE:</b> " + (a.house as string[]).join(", "),
+      "🔚 <b>ENDING:</b> " + (a.ending as string[]).join(", "), "",
+      "📊 Past-results frequency: last " + a.sample_days + " available result days (" + a.sample_results + " FR/SR numbers).",
+      "⚠️ Historical calculation only. No accuracy or winnings are guaranteed.", "",
+      "📲 <a href=\"https://github.com/fresh-lang/teer-online-/releases/latest/download/teer-online.apk\">Latest APK</a> | 🌐 <a href=\"https://fresh-lang.github.io/teer-online-/\">Open App</a>",
+      "📘 <a href=\"https://www.facebook.com/61596915446900\">Facebook</a> | 💬 <a href=\"https://whatsapp.com/channel/0029Vb9OmAnBKfhznASNvj0I\">WhatsApp Channel</a>"
+    ].join("\n");
+    const response = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: "@teerofficiall", text: message, parse_mode: "HTML", disable_web_page_preview: true }) });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.ok) throw new Error(String(payload.description || "Telegram forecast post failed"));
+    await supabase.from("shillong_evening_daily_analysis").update({ forecast_posted_at: new Date().toISOString() }).eq("analysis_date", today.date);
+    forecastSent = true;
+  }
+  if (row && !row.result_posted_at) {
+    const { data: resultRows, error: resultError } = await supabase.from("teer_result_history").select("fr,sr")
+      .eq("market", "Shillong Teer (Evening)").eq("result_date", today.date).limit(1);
+    if (resultError) throw resultError;
+    const result = resultRows?.[0];
+    const fr = String(result?.fr ?? "").trim().padStart(2, "0");
+    const sr = String(result?.sr ?? "").trim().padStart(2, "0");
+    if (result && /^\d{2}$/.test(fr) && /^\d{2}$/.test(sr)) {
+      const a = row.analysis as any;
+      const values = [fr, sr];
+      const houseHit = values.some((n) => (a.house as string[]).includes(n[0]));
+      const endingHit = values.some((n) => (a.ending as string[]).includes(n[1]));
+      const gutiHit = values.some((n) => (a.guti as string[]).includes(n));
+      const total = [houseHit, endingHit, gutiHit].filter(Boolean).length;
+      const message = [
+        "📢 <b>SHILLONG TEER EVENING — FINAL RESULT REPORT</b>",
+        "📅 Date: <b>" + today.day + "-" + today.month + "-" + today.year + "</b>",
+        "FR: <b>" + fr + "</b> | SR: <b>" + sr + "</b>", "",
+        "🏠 HOUSE: " + (houseHit ? "✅ SUCCESS" : "❌ LOSS"),
+        "🔚 ENDING: " + (endingHit ? "✅ SUCCESS" : "❌ LOSS"),
+        "🎯 GUTI: " + (gutiHit ? "✅ SUCCESS" : "❌ LOSS"), "",
+        total + "/3 categories successful",
+        total > 0 ? "🎉 <b>SUCCESS REPORT</b>" : "📉 <b>TODAY LOSS REPORT</b>", "",
+        "Each category is checked independently against FR and SR.",
+        "⚠️ Historical calculation only; no guarantee of accuracy or winnings.", "",
+        "🌐 <a href=\"https://fresh-lang.github.io/teer-online-/\">Teer Online App</a> | 📘 <a href=\"https://www.facebook.com/61596915446900\">Facebook</a> | 💬 <a href=\"https://whatsapp.com/channel/0029Vb9OmAnBKfhznASNvj0I\">WhatsApp</a>"
+      ].join("\n");
+      const response = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: "@teerofficiall", text: message, parse_mode: "HTML", disable_web_page_preview: true }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(String(payload.description || "Telegram result report failed"));
+      await supabase.from("shillong_evening_daily_analysis").update({ result_posted_at: new Date().toISOString(), result_fr: fr, result_sr: sr, result_summary: { houseHit, endingHit, gutiHit, total } }).eq("analysis_date", today.date);
+      return { forecast: forecastSent ? "posted" : "already_posted", result_report: "posted", fr, sr, houseHit, endingHit, gutiHit, total };
+    }
+  }
+  return { forecast: forecastSent ? "posted" : "already_posted", result_report: "waiting_for_both_rounds" };
 }
 
 Deno.serve(async (req) => {
@@ -1743,6 +1848,12 @@ Deno.serve(async (req) => {
     }
 
 
+    if (action === "shillong_evening_analysis_publisher") {
+      const botToken = String(req.headers.get("x-redeem-telegram-token") || "").trim();
+      if (!(await validateRedeemTelegramBot(botToken))) return json({ error: "Telegram publisher authentication failed" }, 403, origin);
+      const report = await publishShillongEveningDailyAnalysis(botToken);
+      return json({ success: true, report }, 200, origin);
+    }
     if (action === "redeem_scheduler") {
       const botToken = String(req.headers.get("x-redeem-telegram-token") || "").trim();
       if (!(await validateRedeemTelegramBot(botToken))) return json({ error: "Redeem scheduler authentication failed" }, 403, origin);
@@ -2410,8 +2521,27 @@ Deno.serve(async (req) => {
           supabase.from("app_settings").select("helpline,deposit_upi,deposit_qr_image,marquee_text,market_schedules").eq("id", 1).maybeSingle(),
         ]);
         for (const q of [usersQ, walletsQ, depositsQ, withdrawalsQ, betsQ, resultsQ, settingsQ]) if (q.error) throw q.error;
+        // Count every bet row per user; the dashboard's recent 500-row preview
+        // must not be used as a lifetime count.
+        const betCounts = new Map<string, number>();
+        let betCountOffset = 0;
+        const betCountPageSize = 1000;
+        while (true) {
+          const { data: betCountRows, error: betCountError } = await supabase
+            .from("bets").select("user_id").order("created_at", { ascending: true })
+            .range(betCountOffset, betCountOffset + betCountPageSize - 1);
+          if (betCountError) throw betCountError;
+          for (const row of betCountRows ?? []) {
+            if (row.user_id) betCounts.set(row.user_id, (betCounts.get(row.user_id) ?? 0) + 1);
+          }
+          if (!betCountRows || betCountRows.length < betCountPageSize) break;
+          betCountOffset += betCountPageSize;
+          if (betCountOffset >= 200000) throw new Error("Lifetime bet count exceeds the 200,000-row dashboard safety limit.");
+        }
         const balances = Object.fromEntries((walletsQ.data ?? []).map((w: any) => [w.user_id, Number(w.balance ?? 0)]));
-        const users = (usersQ.data ?? []).map((u: any) => ({ ...u, balance: balances[u.id] ?? 0 }));
+        const users = (usersQ.data ?? []).map((u: any) => ({
+          ...u, balance: balances[u.id] ?? 0, betCount: betCounts.get(u.id) ?? 0
+        }));
         const byId = Object.fromEntries(users.map((u: any) => [u.id, u]));
         const deposits = (depositsQ.data ?? []).map((d: any) => ({ ...(byId[d.user_id] ?? {}), ...d, name: byId[d.user_id]?.name ?? "User", phone: byId[d.user_id]?.phone ?? "", screenshot: d.screenshot_url ?? "" }));
         const withdrawals = (withdrawalsQ.data ?? []).map((w: any) => ({ ...(byId[w.user_id] ?? {}), ...w, name: byId[w.user_id]?.name ?? "User", phone: byId[w.user_id]?.phone ?? "", payoutType: w.payout_details?.method === "bank" ? "bank" : "upi", bankDetails: w.payout_details?.method === "bank" ? { holderName: w.payout_details.holder_name, accountNumber: w.payout_details.account_number, ifsc: w.payout_details.ifsc, bankName: w.payout_details.bank_name } : null, upi: w.payout_details?.upi ?? "" }));
@@ -2616,8 +2746,8 @@ Deno.serve(async (req) => {
           return json({
             success: true,
             limitReached: true,
-            reply: "Aapka aaj ka 5/5 free AI search aur information limit poora ho gaya hai. Kal India time 12:00 AM ke baad aapko phir 5 free searches milenge. Abhi help ke liye Agent Chat khol sakte hain.",
-            usage: { used: 5, remaining: 0, resetsAt: quota?.resets_at ?? null }
+            reply: "Aapka aaj ka 8/8 free AI search aur information limit poora ho gaya hai. Kal India time 12:00 AM ke baad aapko phir 8 free searches milenge. Abhi help ke liye Agent Chat khol sakte hain.",
+            usage: { used: 8, remaining: 0, resetsAt: quota?.resets_at ?? null }
           }, 200, origin);
         }
         usageInfo = { used: Number(quota.used), remaining: Number(quota.remaining), resetsAt: quota.resets_at };
@@ -2640,9 +2770,23 @@ Deno.serve(async (req) => {
         reply = "Deposit help: submit the correct UTR/reference number and payment screenshot in Wallet → Deposit. " +
           (data?.length ? "Your latest deposit requests:\n" + data.map((x: any) => "₹" + Number(x.amount).toFixed(2) + " — " + String(x.status) + " (UTR: " + String(x.utr || "not available") + ")").join("\n") : "I could not find a deposit request on your account yet.") +
           "\nIf money was deducted but not credited, type “connect me to an agent” and share your UTR.";
+      } else if (!/HOUSE_ENDING_TODAY/.test(message) && /(shillong|shilong|khanapara)/i.test(q) && /(morning|evening|night)/i.test(q)) {
+        const knownMarkets = [
+          "Shilong Morning Teer", "Khanapara Morning Teer", "Shillong Teer (Evening)",
+          "Khanapara Teer (Evening)", "Shillong Night Teer", "Khanapara Night Teer",
+        ];
+        const selectedMarket = knownMarkets.find((name) => {
+          const n = name.toLowerCase();
+          return (n.includes("khanapara") ? /khanapara/.test(q) : /shillong|shilong/.test(q)) &&
+            (n.includes("morning") ? /morning/.test(q) : n.includes("evening") ? /evening/.test(q) : /night/.test(q));
+        }) ?? "";
+        const requestedDate = message.match(/DATE=(\d{4}-\d{2}-\d{2})/i)?.[1];
+        reply = selectedMarket
+          ? await fetchLiveCommonNumbers(selectedMarket, requestedDate)
+          : "Data Not Available";
       } else if (/HOUSE_ENDING_TODAY/.test(message)) {
         const selectedMarket = message.match(/(Shilong Morning Teer|Khanapara Morning Teer|Shillong Teer \(Evening\)|Khanapara Teer \(Evening\)|Shillong Night Teer|Khanapara Night Teer)/i)?.[0] ?? "";
-        reply = "House & Ending Today\n" + (selectedMarket ? await fetchLiveCommonNumbers(selectedMarket) : "Please select one exact market.");
+        reply = "House & Ending Today\n" + (selectedMarket ? await fetchLiveCommonNumbers(selectedMarket, message.match(/DATE=(\d{4}-\d{2}-\d{2})/i)?.[1]) : "Please select one exact market.");
       } else {
         const isTeerTopic = /teer|archery|assam|shillong|khanapara|fr\b|sr\b|first round|second round|guti|hit number|dream number|previous result|result history|common number|frequency|market/.test(q);
         if (!isTeerTopic) {
@@ -2658,7 +2802,7 @@ Deno.serve(async (req) => {
             return marketWords.every((w) => q.includes(w));
           }) ?? "";
           reply = selectedMarket
-            ? "Live source search — " + (await fetchLiveCommonNumbers(selectedMarket))
+            ? "Live source search — " + (await fetchLiveCommonNumbers(selectedMarket, message.match(/DATE=(\d{4}-\d{2}-\d{2})/i)?.[1]))
             : "Please mention one exact market: Shillong Morning, Shillong Evening, Shillong Night, Khanapara Morning, Khanapara Evening or Khanapara Night. I will search only the two approved source pages and today's date.";
         } else {
           const knownMarkets = [

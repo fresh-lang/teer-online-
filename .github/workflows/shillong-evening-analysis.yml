@@ -7,6 +7,9 @@ on:
     paths:
       - '.github/workflows/shillong-evening-analysis.yml'
   schedule:
+    # Daily forecast trigger: 08:00 Asia/Kolkata = 02:30 UTC.
+    - cron: "30 2 * * *"
+    # Keep checking every five minutes so the final FR/SR report posts after results arrive.
     - cron: "*/5 * * * *"
   workflow_dispatch:
 
