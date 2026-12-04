@@ -485,6 +485,15 @@
         <div class="flex justify-between"><span class="text-slate-400">Registered Date:</span> <span id="mUserCreatedAt" class="text-slate-400">--</span></div>
       </div>
 
+      <div class="space-y-2 border-t border-rose-900/60 pt-3">
+        <label class="text-xs font-bold text-rose-300 block"><i class="fa-solid fa-key mr-1"></i> Reset User Password</label>
+        <input type="password" id="mUserNewPassword" minlength="8" maxlength="128" autocomplete="new-password" placeholder="New password (8–128 characters)" class="w-full bg-black/50 border border-rose-800 rounded-xl p-2.5 text-xs text-white outline-none">
+        <input type="password" id="mUserConfirmPassword" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Confirm new password" class="w-full bg-black/50 border border-rose-800 rounded-xl p-2.5 text-xs text-white outline-none">
+        <button onclick="adminResetUserPassword()" class="w-full py-2.5 bg-rose-700 hover:bg-rose-600 text-white font-black rounded-xl text-xs"><i class="fa-solid fa-lock-open mr-1"></i> Reset Password</button>
+        <p class="text-[10px] text-slate-500">Only the login password changes. Wallet, bets, deposits and transaction history remain unchanged. Share the new password securely with the verified account owner.</p>
+        <p id="mUserPasswordResetStatus" class="text-[10px] text-slate-300"></p>
+      </div>
+
       <div class="space-y-2 border-t border-teal-900/60 pt-3">
         <label class="text-xs font-bold text-amber-300 block">Assigned Agent WhatsApp Number:</label>
         <input type="tel" id="mUserAgentNumber" inputmode="tel" placeholder="e.g. +918123456789" class="w-full bg-black/50 border border-teal-800 rounded-xl p-2.5 text-xs text-white outline-none">
@@ -903,6 +912,31 @@
     function closeUserModal() {
       document.getElementById('userModal').classList.add('hidden');
       activeModalUserPhone = null;
+    }
+
+    async function adminResetUserPassword() {
+      const user = allUsersCache[activeModalUserPhone];
+      const password = document.getElementById('mUserNewPassword').value;
+      const confirmPassword = document.getElementById('mUserConfirmPassword').value;
+      const status = document.getElementById('mUserPasswordResetStatus');
+      status.textContent = '';
+      if (!user?.id) { status.textContent = 'User account could not be identified. Refresh and try again.'; return; }
+      if (password.length < 8 || password.length > 128) { status.textContent = 'Password must be 8–128 characters.'; return; }
+      if (password !== confirmPassword) { status.textContent = 'Passwords do not match.'; return; }
+      if (!confirm('Reset password for ' + (user.name || 'this user') + ' (' + user.phone + ')?')) return;
+      const button = document.querySelector('button[onclick="adminResetUserPassword()"]');
+      if (button) { button.disabled = true; button.textContent = 'Resetting…'; }
+      try {
+        await adminApi('admin_reset_user_password', { user_id: user.id, new_password: password });
+        document.getElementById('mUserNewPassword').value = '';
+        document.getElementById('mUserConfirmPassword').value = '';
+        status.textContent = 'Password reset successfully. Account data and wallet were not changed.';
+        alert('Password reset successfully for ' + user.phone + '.');
+      } catch (error) {
+        status.textContent = error.message || 'Password reset failed.';
+      } finally {
+        if (button) { button.disabled = false; button.innerHTML = '<i class="fa-solid fa-lock-open mr-1"></i> Reset Password'; }
+      }
     }
 
     async function saveAssignedAgentNumber() {
