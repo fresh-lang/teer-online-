@@ -462,8 +462,9 @@
   </div>
 
   <!-- MODAL: VIEW USER PROFILE & EDIT WALLET -->
-  <div id="userModal" class="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50 hidden">
-    <div class="bg-[#0f1d21] border border-teal-800 rounded-3xl p-5 max-w-sm w-full space-y-4 shadow-2xl">
+  <div id="userModal" class="fixed inset-0 bg-black/80 z-50 hidden overflow-y-auto overscroll-contain p-2 sm:p-4" style="-webkit-overflow-scrolling:touch;">
+    <div class="min-h-full flex items-start sm:items-center justify-center">
+    <div class="my-2 sm:my-4 bg-[#0f1d21] border border-teal-800 rounded-3xl p-5 max-w-sm w-full max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain space-y-4 shadow-2xl" style="-webkit-overflow-scrolling:touch;">
       <div class="flex justify-between items-center border-b border-teal-900/60 pb-2">
         <h3 class="font-bold text-sm text-amber-400 flex items-center gap-2">
           <i class="fa-solid fa-user-gear"></i> User Profile &amp; Wallet
@@ -515,6 +516,7 @@
           </button>
         </div>
       </div>
+    </div>
     </div>
   </div>
 
@@ -687,9 +689,13 @@
       history.replaceState({ adminPanel: true, adminTab: adminCurrentTab }, '', '#admin-' + adminCurrentTab);
       history.pushState({ adminPanel: true, adminTab: adminCurrentTab, guard: true }, '', '#admin-' + adminCurrentTab);
       window.addEventListener('popstate', (event) => {
+        const userModal = document.getElementById('userModal');
+        if (userModal && !userModal.classList.contains('hidden')) {
+          closeUserModal(true);
+        }
         if (event.state && event.state.adminPanel) {
           adminHandlingPopstate = true;
-          adminCurrentTab = event.state.adminTab || 'results';
+          adminCurrentTab = event.state.adminTab || adminCurrentTab || 'results';
           switchTab(adminCurrentTab, true);
           adminHandlingPopstate = false;
         } else {
@@ -895,6 +901,9 @@
       document.getElementById('adjustAmtInput').value = '';
       document.getElementById('adjustReasonInput').value = '';
       document.getElementById('userModal').classList.remove('hidden');
+      if (!(history.state?.adminPanel && history.state?.userModal)) {
+        history.pushState({ adminPanel: true, adminTab: adminCurrentTab, userModal: true }, '', '#admin-' + adminCurrentTab + '-user');
+      }
     }
 
     async function loadUserTodayActivity(userId) {
@@ -909,8 +918,14 @@
         (rows.length ? rows.slice(0,12).map(x => '<div class="flex justify-between gap-2 py-1 border-b border-teal-900/30"><span>' + escapeHtml(x.market || '') + ' ' + escapeHtml(x.round || '') + ' #' + escapeHtml(x.bet_number || '') + ' · ' + escapeHtml(x.status || '') + '</span><span>₹' + Number(x.amount || 0).toFixed(2) + '</span></div>').join('') : '<div>No bets today.</div>');
     }
 
-    function closeUserModal() {
-      document.getElementById('userModal').classList.add('hidden');
+    function closeUserModal(fromHistory = false) {
+      const modal = document.getElementById('userModal');
+      if (!modal || modal.classList.contains('hidden')) return;
+      if (!fromHistory && history.state?.adminPanel && history.state?.userModal) {
+        history.back();
+        return;
+      }
+      modal.classList.add('hidden');
       activeModalUserPhone = null;
     }
 
