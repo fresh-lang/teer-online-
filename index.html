@@ -249,14 +249,6 @@
       </div>
     </header>
 
-    <!-- Marquee Ticker -->
-    <div class="bg-[#02181a] border-b border-teal-900/40 py-1.5 px-2 flex items-center gap-2 overflow-hidden text-[11px] text-amber-300 font-semibold shadow-inner">
-      <i class="fa-solid fa-bullhorn text-amber-400 animate-pulse text-xs shrink-0"></i>
-      <marquee behavior="scroll" direction="left" scrollamount="4">
-        TEER PLAY 1-MINUTE LIVE 24x7 &bull; REGULAR MARKETS SUNDAY OFF
-      </marquee>
-    </div>
-
     <!-- Direct Android APK download banner -->
     <a id="pwaBanner" href="https://github.com/fresh-lang/teer-online-/releases/latest" onclick="triggerInstallAction(event)" class="bg-gradient-to-r from-amber-400 via-amber-500 to-amber-600 text-teal-950 px-3.5 py-2.5 flex items-center justify-between text-xs font-bold shadow-md cursor-pointer select-none z-20 relative no-underline">
       <div class="flex items-center gap-2">
@@ -336,20 +328,7 @@
         </div>
 
         <!-- Action 3 Buttons -->
-        <div class="px-3 grid grid-cols-3 gap-2">
-          <button onclick="openDepositModal()" class="bg-[#032f33] border border-teal-700/40 rounded-xl py-2 px-1 flex items-center justify-center gap-1.5 text-white active:scale-95 shadow-sm">
-            <i class="fa-solid fa-wallet text-emerald-400 text-sm"></i>
-            <span class="text-xs font-semibold">Add Money</span>
-          </button>
-          <button onclick="openWithdrawModal()" class="bg-[#032f33] border border-teal-700/40 rounded-xl py-2 px-1 flex items-center justify-center gap-1.5 text-white active:scale-95 shadow-sm">
-            <i class="fa-solid fa-arrow-up-right-from-square text-rose-400 text-xs"></i>
-            <span class="text-xs font-semibold">Withdrawal</span>
-          </button>
-          <a id="homeWhatsappBtn" href="https://wa.me/918134834380?text=Hello%20Teer%20Online%20Support" target="_blank" class="bg-[#032f33] border border-teal-700/40 rounded-xl py-2 px-1 flex items-center justify-center gap-1.5 text-white active:scale-95 shadow-sm">
-            <i class="fa-brands fa-whatsapp text-emerald-400 text-sm"></i>
-            <span class="text-xs font-semibold">WhatsApp</span>
-          </a>
-        </div>
+        
 
         <!-- 1 Minute Online Teer Play Banner Card -->
         <div class="p-3 space-y-2.5">
@@ -1288,8 +1267,6 @@
         { name: 'Shillong Night Teer', frTime: '08:30 PM', srTime: '09:30 PM', defaultFr: '**', defaultSr: '**' },
         { name: 'Khanapara Night Teer', frTime: '10:30 PM', srTime: '11:30 PM', defaultFr: '**', defaultSr: '**' },
 
-        // 4. INSTANT AUTO DRAW (At the end)
-        { name: 'Teer Play', frTime: '1 Min', srTime: '1 Min', defaultFr: '**', defaultSr: '**', isFast: true }
       ],
       bids: [],
       notifications: [],
@@ -2371,10 +2348,8 @@
     }
 
     function openPlayModalByName(mName) {
-      // Teer Play is a separate 1-minute game and stays available every day.
-      // Sunday closure applies only to the scheduled Shillong/Khanapara markets.
-      if (mName !== 'Teer Play' && isSundayInIndia()) {
-        alert('Sunday Holiday: regular Teer markets are closed. Teer Play (1 Minute) remains open.');
+      if (isSundayInIndia()) {
+        alert('Sunday Holiday: regular Teer markets are closed.');
         return;
       }
       const mObj = state.markets.find(x => x.name === mName);
@@ -4486,14 +4461,7 @@
         <div id="betReceiptCardContent" class="bg-black/60 border border-teal-900 rounded-2xl p-3.5 font-mono text-xs space-y-2 text-slate-200">
         </div>
 
-        <div class="flex gap-2 pt-1">
-          <button onclick="closeBetClipModal()" class="flex-1 py-2.5 rounded-xl border border-slate-600 font-bold text-xs text-slate-300 hover:bg-white/10 transition">
-            Close
-          </button>
-          <button id="btnShareWhatsAppClip" onclick="shareReceiptOnWhatsApp()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-bold text-xs text-white shadow-lg flex items-center justify-center gap-1.5 transition">
-            <i class="fa-brands fa-whatsapp text-sm"></i> Share Clip
-          </button>
-        </div>
+        
       </div>
     </div>
 
@@ -4519,7 +4487,7 @@
           </div>
         </div>
 
-        <div id="tpOutcomeBox" class="rounded-xl p-2.5 text-xs font-bold"></div>
+        
 
         <button onclick="closeTeerPlayResultPopup()" class="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 font-black text-teal-950 text-xs shadow-lg transition">
           Continue Playing
