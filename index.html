@@ -330,44 +330,7 @@
         <!-- Action 3 Buttons -->
         
 
-        <!-- 1 Minute Online Teer Play Banner Card -->
-        <div class="p-3 space-y-2.5">
-          <div onclick="openPlayModalByName('Teer Play')" class="bg-gradient-to-r from-[#032427] via-teal-900 to-[#02181a] rounded-2xl p-3.5 border-2 border-amber-400/60 shadow-xl cursor-pointer relative overflow-hidden flex items-center justify-between">
-            <div class="space-y-1 z-10">
-              <div class="flex items-center gap-1.5">
-                <span class="bg-red-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full animate-pulse">● LIVE 24x7</span>
-                <span class="bg-amber-400 text-teal-950 text-[9px] font-black px-2 py-0.5 rounded-full">EVERY 1 MINUTE</span>
-              </div>
-              <h3 class="font-cinzel text-lg font-black text-amber-300 tracking-wide drop-shadow">1 MINUTE ONLINE TEER PLAY</h3>
-              <p class="text-[10px] text-teal-100">Guti (00-99): 1:90 • House/Ending (0-9): 1:9 • 1 Min Live Result</p>
-              <div class="pt-1 flex items-center gap-2">
-                <span onclick="openPlayModalByName('Teer Play')" class="px-3 py-1 bg-amber-400 hover:bg-amber-300 text-teal-950 font-black text-xs rounded-xl shadow inline-flex items-center gap-1">
-                  PLAY TEER PLAY &gt;
-                </span>
-                <span onclick="event.stopPropagation(); openTeerPlayHistoryModal()" class="px-2.5 py-1 bg-teal-950 hover:bg-teal-900 text-amber-300 border border-amber-400/50 font-bold text-xs rounded-xl shadow inline-flex items-center gap-1">
-                  <i class="fa-solid fa-clock-rotate-left"></i> My Bets
-                </span>
-              </div>
-            </div>
-            <div class="text-4xl text-amber-400/90 z-10 pr-2 animate-bounce">
-              <i class="fa-solid fa-bullseye"></i>
-            </div>
-          </div>
-
-
-          <!-- Realtime Fake UID Bets Feed on Teer Play -->
-          <div class="bg-[#02181a] border border-teal-900/60 rounded-xl p-2.5 shadow-inner">
-            <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1.5 border-b border-teal-900/40 pb-1">
-              <span class="text-amber-400 font-bold flex items-center gap-1">
-                <i class="fa-solid fa-bolt text-amber-400"></i> Live Bets on Online Teer Play
-              </span>
-              <span class="text-emerald-400 animate-pulse font-mono text-[9px]">● LIVE TICKER</span>
-            </div>
-            <div id="fakeLiveBetsFeed" class="space-y-1 max-h-24 overflow-hidden font-mono text-[10px]">
-              <!-- Live fake bets inserted here -->
-            </div>
-          </div>
-        </div>
+        
 
         <!-- Main Markets Section -->
         <div id="mainMarketsSection" class="px-3 pb-4 scroll-mt-3">
@@ -4466,63 +4429,9 @@
     </div>
 
 
-    <!-- MODAL: TEER PLAY ROUND RESULT (WIN / LOSS POPUP) -->
-    <div id="teerPlayResultPopup" class="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 hidden">
-      <div class="bg-[#0f1d21] border-2 border-amber-400 rounded-3xl p-5 max-w-xs w-full text-center space-y-3.5 shadow-2xl text-white">
-        <div id="tpPopupIcon" class="w-14 h-14 rounded-full flex items-center justify-center mx-auto text-3xl"></div>
-        <div>
-          <h3 id="tpPopupTitle" class="font-cinzel text-xl font-black">ROUND RESULT</h3>
-          <p class="text-xs font-mono mt-0.5 text-slate-300">1-Minute Online Teer Play</p>
-        </div>
+    
 
-        <div class="bg-black/60 border border-teal-900 rounded-2xl p-3 flex justify-around items-center">
-          <div>
-            <p class="text-[10px] text-slate-400 font-bold">FR RESULT</p>
-            <p id="tpResultFR" class="text-2xl font-black text-amber-400 font-mono">--</p>
-          </div>
-          <div class="w-px h-8 bg-teal-800"></div>
-          <div>
-            <p class="text-[10px] text-slate-400 font-bold">SR RESULT</p>
-            <p id="tpResultSR" class="text-2xl font-black text-amber-400 font-mono">--</p>
-          </div>
-        </div>
-
-        
-
-        <button onclick="closeTeerPlayResultPopup()" class="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 font-black text-teal-950 text-xs shadow-lg transition">
-          Continue Playing
-        </button>
-      </div>
-    </div>
-
-    <!-- MODAL: DEDICATED TEER PLAY BET HISTORY -->
-    <div id="teerPlayHistoryModal" class="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50 hidden">
-      <div class="bg-[#0f1d21] border-2 border-amber-400/80 rounded-3xl p-4 max-w-sm w-full space-y-3 shadow-2xl text-white max-h-[85vh] flex flex-col">
-        <div class="flex justify-between items-center border-b border-teal-800/80 pb-2.5">
-          <div>
-            <h3 class="font-cinzel text-base font-black text-amber-300 flex items-center gap-1.5">
-              <i class="fa-solid fa-clock-rotate-left"></i> Teer Play Bets
-            </h3>
-            <p class="text-[10px] text-teal-200">History for 1-Minute Teer Play only</p>
-          </div>
-          <button onclick="closeTeerPlayHistoryModal()" class="w-7 h-7 rounded-full bg-teal-900 text-teal-200 flex items-center justify-center">
-            <i class="fa-solid fa-xmark"></i>
-          </button>
-        </div>
-
-        <!-- Filter tabs for Teer Play -->
-        <div class="flex gap-1 bg-black/40 p-1 rounded-xl text-[11px] font-bold">
-          <button onclick="filterTeerPlayHistory('all')" id="tpHistTab_all" class="flex-1 py-1 rounded-lg bg-amber-400 text-teal-950">All</button>
-          <button onclick="filterTeerPlayHistory('won')" id="tpHistTab_won" class="flex-1 py-1 rounded-lg text-slate-300">Won</button>
-          <button onclick="filterTeerPlayHistory('lost')" id="tpHistTab_lost" class="flex-1 py-1 rounded-lg text-slate-300">Lost</button>
-          <button onclick="filterTeerPlayHistory('active')" id="tpHistTab_active" class="flex-1 py-1 rounded-lg text-slate-300">Active</button>
-        </div>
-
-        <div id="teerPlayHistoryList" class="flex-1 overflow-y-auto space-y-2 pr-1 text-xs">
-          <!-- Populated dynamically -->
-        </div>
-      </div>
-    </div>
+    
 
 
     
