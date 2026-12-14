@@ -3,7 +3,7 @@ import bcrypt from "npm:bcryptjs@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const APP_ORIGINS = (Deno.env.get("APP_ORIGINS") ?? "*").split(",").map((s) => s.trim());
+const APP_ORIGINS = (Deno.env.get("APP_ORIGINS") ?? "https://fresh-lang.github.io,https://localhost,capacitor://localhost").split(",").map((s) => s.trim()).filter(Boolean);
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
