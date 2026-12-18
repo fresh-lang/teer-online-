@@ -1471,8 +1471,8 @@
       if (!user || !user.id) return alert('Please select a valid user.');
       const amount = Number(document.getElementById('adjustAmtInput').value);
       const reason = document.getElementById('adjustReasonInput').value.trim();
-      if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000 || Math.round(amount * 100) !== amount * 100) {
-        return alert('Enter a valid amount greater than 0 (maximum ₹10,00,000; up to 2 decimals).');
+      if (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100) {
+        return alert('Enter a valid amount greater than 0 (no fixed maximum; up to 2 decimals).');
       }
       const direction = action === 'add' ? 'credit' : 'debit';
       const label = direction === 'credit' ? 'ADD' : 'DEDUCT';
