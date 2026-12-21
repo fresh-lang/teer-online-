@@ -8,17 +8,39 @@ import android.os.Bundle
 import android.os.Environment
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import com.onesignal.OneSignal
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private val appUrl = "https://fresh-lang.github.io/teer-online-/admin-app/"
+
+    inner class AdminPushBridge {
+        @JavascriptInterface
+        fun identifyAdmin(userId: String) {
+            val id = userId.trim()
+            if (id.matches(Regex("^[0-9a-fA-F-]{36}$"))) {
+                runOnUiThread { OneSignal.login("admin:" + id) }
+            }
+        }
+
+        @JavascriptInterface
+        fun requestPermission() {
+            runOnUiThread { OneSignal.Notifications.requestPermission(true) }
+        }
+
+        @JavascriptInterface
+        fun logoutAdmin() {
+            runOnUiThread { OneSignal.logout() }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,6 +51,7 @@ class MainActivity : Activity() {
         web.settings.allowFileAccess = false
         web.settings.javaScriptCanOpenWindowsAutomatically = true
         web.settings.userAgentString = web.settings.userAgentString + " TeerAdminAndroid"
+        web.addJavascriptInterface(AdminPushBridge(), "TeerAdminNative")
         CookieManager.getInstance().setAcceptCookie(true)
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -44,7 +67,7 @@ class MainActivity : Activity() {
                 return try { startActivityForResult(params.createIntent(), 4102); true } catch (_: Exception) { fileCallback = null; false }
             }
         }
-        web.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+        web.setDownloadListener(DownloadListener { url, userAgent, _, mimeType, _ ->
             try {
                 val request = DownloadManager.Request(Uri.parse(url))
                     .setMimeType(mimeType)
