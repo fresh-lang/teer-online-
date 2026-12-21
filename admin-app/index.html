@@ -1,0 +1,1692 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Teer Online Admin App</title>
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#081012">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Supabase Edge Function is the only admin data/auth transport. -->
+
+<script>
+(function () {
+  const ADMIN_BUILD = 1;
+  const RELEASES_API = 'https://api.github.com/repos/fresh-lang/teer-online-/releases';
+  function isInstalledAdminApp() {
+    return (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+      window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  }
+  async function checkAdminUpdate() {
+    if (!isInstalledAdminApp()) return;
+    try {
+      const response = await fetch(RELEASES_API + '/tags/admin-apk-latest', {cache:'no-store', headers:{'Accept':'application/vnd.github+json'}});
+      if (!response.ok) return;
+      const release = await response.json();
+      const tag = String(release.tag_name || '');
+      const match = tag.match(/^admin-apk-(\\d+)$/);
+      const latest = match ? Number(match[1]) : 0;
+      if (latest <= ADMIN_BUILD) return;
+      const asset = (release.assets || []).find(a => a.name === 'teer-admin.apk' && a.state === 'uploaded');
+      if (!asset || !asset.browser_download_url) return;
+      if (document.getElementById('adminUpdateOverlay')) return;
+      const overlay = document.createElement('div');
+      overlay.id = 'adminUpdateOverlay';
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#000b;display:flex;align-items:center;justify-content:center;padding:22px;font-family:Arial,sans-serif';
+      overlay.innerHTML = '<div style="width:100%;max-width:360px;background:#fff;color:#102027;border-radius:18px;padding:22px;box-shadow:0 18px 60px #0008"><div style="font-size:20px;font-weight:800">Admin App Update</div><p style="font-size:14px;color:#52616b;margin:10px 0 20px">New Admin App version ' + latest + ' is available.</p><div style="display:flex;gap:10px"><button id="adminUpdateLater" style="flex:1;padding:12px;border:1px solid #cbd5d9;border-radius:10px;background:white;font-weight:700">Later</button><button id="adminUpdateNow" style="flex:1;padding:12px;border:0;border-radius:10px;background:#087d67;color:white;font-weight:800">Update</button></div></div>';
+      document.body.appendChild(overlay);
+      overlay.querySelector('#adminUpdateLater').onclick = () => overlay.remove();
+      overlay.querySelector('#adminUpdateNow').onclick = () => {
+        const url = new URL(asset.browser_download_url);
+        if (url.hostname !== 'github.com' || !url.pathname.includes('/releases/download/')) return;
+        window.location.href = url.href;
+      };
+    } catch (e) { console.warn('Admin update check failed:', e); }
+  }
+  window.addEventListener('load', () => {
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(e => console.warn('Admin service worker:', e));
+    setTimeout(checkAdminUpdate, 2500);
+  });
+})();
+</script>
+
+</head>
+<body class="bg-[#081012] text-slate-100 min-h-screen p-3 md:p-6 font-sans">
+
+  <!-- Admin login uses the app account and Supabase admin allowlist. -->
+  <div id="lockScreen" class="fixed inset-0 bg-[#050a0b] flex items-center justify-center p-4 z-50">
+    <div class="bg-[#0f1d21] border border-teal-900 p-6 rounded-3xl max-w-sm w-full text-center shadow-2xl space-y-4">
+      <div class="w-16 h-16 rounded-full bg-amber-400/10 border-2 border-amber-400/40 mx-auto flex items-center justify-center text-amber-400 text-2xl">
+        <i class="fa-solid fa-shield-halved"></i>
+      </div>
+      <div>
+        <h2 class="text-xl font-black text-amber-400 tracking-wide">MASTER ADMIN</h2>
+        <p class="text-xs text-slate-400 mt-1">Authorized Access Only</p>
+      </div>
+      <input type="tel" id="adminPhone" inputmode="numeric" maxlength="10" placeholder="Admin registered phone" class="w-full p-3 text-center text-sm font-mono bg-black/50 border border-teal-800 rounded-2xl text-white outline-none focus:border-amber-400">
+      <input type="password" id="passInput" placeholder="Account password" class="w-full p-3 text-center text-xl font-mono bg-black/50 border border-teal-800 rounded-2xl text-white outline-none focus:border-amber-400">
+      <button onclick="checkPass()" class="w-full py-3 bg-amber-400 hover:bg-amber-500 text-teal-950 font-black rounded-2xl text-sm transition shadow-lg">Unlock Panel</button>
+      <p id="err" class="text-xs text-rose-500 font-bold hidden">Incorrect password. Please enter the correct password.</p>
+    </div>
+  </div>
+
+  <!-- MAIN ADMIN DASHBOARD -->
+  <div id="dash" class="max-w-4xl mx-auto space-y-4 hidden pb-12">
+    <!-- Top Header -->
+    <div class="bg-[#0f1d21] p-4 rounded-2xl border border-teal-900/60 flex flex-wrap justify-between items-center gap-3 shadow-md">
+      <div>
+        <h1 class="font-black text-amber-400 text-lg flex items-center gap-2">
+          <i class="fa-solid fa-bullseye"></i> TEER MASTER ADMIN
+        </h1>
+        <p class="text-[11px] text-emerald-400 font-semibold flex items-center gap-1.5 mt-0.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Supabase Secure API Connected
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="location.reload()" class="px-3 py-1.5 bg-teal-900/50 hover:bg-teal-800 text-teal-200 text-xs font-bold rounded-xl border border-teal-700/50">
+          <i class="fa-solid fa-rotate"></i> Refresh
+        </button>
+        <a href="../index.html" class="px-3 py-1.5 bg-amber-400 hover:bg-amber-500 text-teal-950 text-xs font-bold rounded-xl shadow">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i> Open User App
+        </a>
+      </div>
+    </div>
+
+    <!-- Quick Stats Cards -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+      <div class="bg-[#0f1d21] border border-teal-900/50 p-3 rounded-2xl">
+        <p class="text-[11px] text-slate-400 font-medium">Total Registered Users</p>
+        <p id="statTotalUsers" class="text-2xl font-black text-white mt-1">0</p>
+      </div>
+      <div class="bg-[#0f1d21] border border-teal-900/50 p-3 rounded-2xl">
+        <p class="text-[11px] text-amber-400 font-medium">Pending Deposits (UTR)</p>
+        <p id="statPendingDeposits" class="text-2xl font-black text-amber-400 mt-1">0</p>
+      </div>
+      <div class="bg-[#0f1d21] border border-teal-900/50 p-3 rounded-2xl">
+        <p class="text-[11px] text-rose-400 font-medium">Pending Withdrawals</p>
+        <p id="statPendingWithdrawals" class="text-2xl font-black text-rose-400 mt-1">0</p>
+      </div>
+      <div class="bg-[#0f1d21] border border-teal-900/50 p-3 rounded-2xl">
+        <p class="text-[11px] text-emerald-400 font-medium">Total User Balance</p>
+        <p id="statTotalWallet" class="text-2xl font-black text-emerald-400 mt-1">₹0</p>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="flex gap-1.5 bg-[#0a1518] p-1.5 rounded-2xl border border-teal-900/60 overflow-x-auto text-xs font-bold">
+      <button onclick="switchTab('results')" id="tabBtn_results" class="admin-tab-btn flex-1 py-2 px-3 rounded-xl bg-amber-400 text-teal-950 transition whitespace-nowrap">
+        <i class="fa-solid fa-award mr-1"></i> Declare Results
+      </button>
+      <button onclick="switchTab('users')" id="tabBtn_users" class="admin-tab-btn flex-1 py-2 px-3 rounded-xl text-slate-300 hover:text-white transition whitespace-nowrap">
+        <i class="fa-solid fa-users mr-1"></i> All Users (<span id="tabCountUsers">0</span>)
+      </button>
+      <button onclick="switchTab('deposits')" id="tabBtn_deposits" class="admin-tab-btn flex-1 py-2 px-3 rounded-xl text-slate-300 hover:text-white transition whitespace-nowrap">
+        <i class="fa-solid fa-receipt mr-1"></i> UTR Deposits (<span id="tabCountDeposits" class="text-amber-400">0</span>)
+      </button>
+      <button onclick="switchTab('withdrawals')" id="tabBtn_withdrawals" class="admin-tab-btn flex-1 py-2 px-3 rounded-xl text-slate-300 hover:text-white transition whitespace-nowrap">
+        <i class="fa-solid fa-money-bill-transfer mr-1"></i> Withdrawals (<span id="tabCountWithdrawals" class="text-rose-400">0</span>)
+      </button>
+      <button onclick="switchTab('support');loadAdminSupportList()" id="tabBtn_support" class="admin-tab-btn flex-1 py-2 px-3 rounded-xl text-slate-300 hover:text-white transition whitespace-nowrap"><i class="fa-solid fa-headset mr-1"></i> Agent Chats</button>
+      <button onclick="switchTab('analytics')" id="tabBtn_analytics" class="admin-tab-btn flex-1 py-2 px-3 rounded-xl text-slate-300 hover:text-white transition whitespace-nowrap">
+        <i class="fa-solid fa-chart-pie mr-1"></i> Live Risk Analytics
+      </button>
+      <button onclick="switchTab('schedule')" id="tabBtn_schedule" class="admin-tab-btn flex-1 py-2 px-3 rounded-xl text-slate-300 hover:text-white transition whitespace-nowrap">
+        <i class="fa-solid fa-clock mr-1"></i> Cutoff Timers
+      </button>
+      <button onclick="switchTab('settings')" id="tabBtn_settings" class="admin-tab-btn flex-1 py-2 px-3 rounded-xl text-slate-300 hover:text-white transition whitespace-nowrap">
+        <i class="fa-solid fa-gear mr-1"></i> Settings
+      </button>
+    </div>
+
+    <!-- TAB 1: DECLARE RESULTS -->
+    <div id="tabContent_results" class="tab-pane space-y-4">
+      <div class="bg-[#0f1d21] p-4 md:p-5 rounded-2xl border border-teal-900/60 space-y-3.5 shadow-md">
+        <div class="border-b border-teal-900/40 pb-2 flex justify-between items-center">
+          <div>
+            <h3 class="font-bold text-sm text-amber-400">Declare Live Market Result</h3>
+            <p class="text-[11px] text-slate-400">Winnings will be credited to all winning users' wallets as soon as the result is declared.</p>
+          </div>
+          <span class="text-[10px] bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full font-bold">Direct 1:80 • House/Ending 1:8</span>
+        </div>
+        <div>
+          <label class="text-xs text-slate-300 font-bold block mb-1">Select Market:</label>
+          <select id="mkt" onchange="loadMarketExistingResult()" class="w-full bg-black/50 border border-teal-800 rounded-xl p-2.5 text-xs text-white font-semibold outline-none focus:border-amber-400">
+            <optgroup label="Morning Draws (Closed in Afternoon)">
+              <option value="Shilong Morning Teer">Shilong Morning Teer (FR 10:30 AM | SR 11:30 AM)</option>
+              <option value="Khanapara Morning Teer">Khanapara Morning Teer (FR 10:30 AM | SR 11:30 AM)</option>
+            </optgroup>
+            <optgroup label="Evening Official Draws (Currently Open)">
+              
+              <option value="Shillong Teer (Evening)" selected>Shillong Teer Evening (FR 03:15 PM | SR 04:15 PM)</option>
+              <option value="Khanapara Teer (Evening)">Khanapara Teer Evening (FR 04:10 PM | SR 04:45 PM)</option>
+            </optgroup>
+            <optgroup label="Night Draws">
+              <option value="Shillong Night Teer">Shillong Night Teer (FR 08:30 PM | SR 09:30 PM)</option>
+              <option value="Khanapara Night Teer">Khanapara Night Teer (FR 10:30 PM | SR 11:30 PM)</option>
+            </optgroup>
+            <optgroup label="Fast Play">
+              <option value="Teer Play">Teer Play (1 Min)</option>
+            </optgroup>
+          </select>
+        </div>
+        <div>
+          <label for="resultDate" class="text-xs text-slate-300 font-bold block mb-1">Result Date (India):</label>
+          <input type="date" id="resultDate" onchange="handleResultDateChange()" class="w-full bg-black/50 border border-teal-800 rounded-xl p-2.5 text-xs text-white font-semibold outline-none focus:border-amber-400">
+          <p class="text-[10px] text-slate-500 mt-1">For source-synced Khanapara results, the verified website update date is used automatically. This field applies only to manual admin corrections.</p>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-amber-300 font-bold block mb-1">FR Result (First Round):</label>
+            <input type="text" id="fr" placeholder="e.g. 76" maxlength="2" class="w-full bg-black/50 border border-teal-800 rounded-xl p-3 text-center font-black text-white text-2xl outline-none focus:border-amber-400">
+          </div>
+          <div>
+            <label class="text-xs text-amber-300 font-bold block mb-1">SR Result (Second Round):</label>
+            <input type="text" id="sr" placeholder="e.g. 15" maxlength="2" class="w-full bg-black/50 border border-teal-800 rounded-xl p-3 text-center font-black text-white text-2xl outline-none focus:border-amber-400">
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="fetchSourceResultForSelectedMarket()" class="w-full py-2.5 bg-sky-700 hover:bg-sky-600 font-bold rounded-xl text-xs text-white shadow transition">
+            <i class="fa-solid fa-cloud-arrow-down mr-1.5"></i> Fetch FR/SR from Result Website (Preview)
+          </button>
+        </div>
+        <p class="text-[10px] text-emerald-200/90">Khanapara Evening checks the source page every 5 minutes when the app refreshes. It accepts a result only after both FR and SR match the newest archive row and the website update date. Awaiting or old results are ignored, so the previous result stays visible. Same-date admin corrections are protected. Use Preview to inspect the source before publishing manually.</p>
+        <div class="flex gap-2">
+          <button onclick="saveResultAndBroadcast('both')" class="flex-1 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 font-black rounded-xl text-xs text-white shadow-lg transition">
+            <i class="fa-solid fa-cloud-arrow-up mr-1.5"></i> Save FR + SR
+          </button>
+          <button onclick="saveResultAndBroadcast('FR')" class="flex-1 py-2.5 bg-amber-500 hover:bg-amber-400 text-teal-950 font-black rounded-xl text-xs">Save FR Only</button>
+          <button onclick="saveResultAndBroadcast('SR')" class="flex-1 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-black rounded-xl text-xs">Save SR Only</button>
+          <button onclick="resetMarketResult(document.getElementById('mkt').value)" class="px-4 py-3 bg-rose-600 hover:bg-rose-500 font-bold rounded-xl text-xs text-white shadow-lg transition">
+            <i class="fa-solid fa-rotate-left mr-1"></i> Reset to **
+          </button>
+        </div>
+      </div>
+
+      <!-- Teer Play minute rounds: each FR/SR result has its own server ID -->
+      <div class="bg-[#0f1d21] p-4 rounded-2xl border border-amber-500/30 space-y-3 shadow-md">
+        <div class="border-b border-teal-900/40 pb-2">
+          <h3 class="font-bold text-sm text-amber-300">Teer Play — Minute Round ID Override</h3>
+          <p class="text-[11px] text-slate-400">FR and SR use separate IDs. The result will be published when the selected round ends.</p>
+        </div>
+        <label class="text-xs text-slate-300 font-bold block">Select Round ID:</label>
+        <select id="teerRoundIdSelect" class="w-full bg-black/50 border border-teal-800 rounded-xl p-2.5 text-xs text-white">
+          <option value="">Loading round IDs...</option>
+        </select>
+        <div class="flex gap-2">
+          <input id="teerRoundResultInput" type="number" min="0" max="99" placeholder="Result 00-99" class="flex-1 bg-black/50 border border-teal-800 rounded-xl p-3 text-center font-black text-white text-xl">
+          <button onclick="saveTeerRoundOverride()" class="px-4 py-3 bg-amber-400 hover:bg-amber-300 text-teal-950 font-black rounded-xl text-xs">Set Result</button>
+        </div>
+        <div id="teerRoundHistory" class="max-h-56 overflow-y-auto space-y-1 text-[10px]">
+          <p class="text-slate-500">Round history loading...</p>
+        </div>
+        <button onclick="loadTeerRoundIds()" class="w-full py-2 bg-teal-900 hover:bg-teal-800 text-teal-100 rounded-xl text-xs font-bold">Refresh Round IDs</button>
+      </div>
+
+      <!-- Broadcast Custom Notification -->
+      <div class="bg-[#0f1d21] p-4 rounded-2xl border border-teal-900/60 space-y-2.5">
+        <h3 class="font-bold text-sm text-amber-300">Send Notification to Active Users (Last 48 Hours)</h3>
+        <p class="text-[11px] text-slate-400">Message is saved in each active user's notification history and sent as push where subscribed.</p>
+        <input type="text" id="eventTitle" placeholder="Notification Title (e.g. Important App Update)" class="w-full bg-black/50 border border-teal-800 rounded-xl p-2.5 text-xs text-white outline-none">
+        <textarea id="eventMsg" placeholder="Message details (account, app update, verified result notice)..." rows="2" class="w-full bg-black/50 border border-teal-800 rounded-xl p-2.5 text-xs text-white outline-none"></textarea>
+        <button onclick="sendEventNotification()" class="w-full py-2.5 bg-amber-400 hover:bg-amber-500 text-teal-950 font-bold rounded-xl text-xs shadow">Send to Active Users</button>
+      </div>
+    </div>
+
+    <!-- TAB 2: ALL REGISTERED USERS -->
+    <div id="tabContent_users" class="tab-pane space-y-3 hidden">
+      <div class="bg-[#0f1d21] p-4 rounded-2xl border border-teal-900/60 space-y-3 shadow-md">
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b border-teal-900/40 pb-2">
+          <div>
+            <h3 class="font-bold text-sm text-white flex items-center gap-2">
+              <i class="fa-solid fa-users text-amber-400"></i> All Registered Users
+            </h3>
+            <p class="text-[11px] text-slate-400">Open any user profile to view and manage their wallet balance.</p><button onclick="loadActiveUsersPanel()" class="mt-2 px-3 py-1.5 rounded-lg bg-teal-700 text-white text-[11px] font-bold"><i class="fa-solid fa-user-clock mr-1"></i> Active Users (2 Days) <span id="activeUsersCount" class="ml-1 bg-amber-400 text-teal-950 px-1.5 rounded-full">0</span></button>
+          </div>
+          <input type="text" id="userSearchInput" oninput="filterUsersList()" placeholder="Search Name or Mobile..." class="bg-black/50 border border-teal-800 text-xs px-3 py-1.5 rounded-xl text-white outline-none">
+        </div>
+        <div id="activeUsersPanel" class="hidden rounded-xl border border-teal-800 bg-black/30 p-3 space-y-2"><div class="flex items-center justify-between"><strong class="text-xs text-amber-300">Active in last 48 hours</strong><button onclick="document.getElementById('activeUsersPanel').classList.add('hidden')" class="text-slate-400 text-xs">Close</button></div><div id="activeUsersList" class="space-y-2 text-xs text-slate-300">Loading...</div></div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-300">
+            <thead class="bg-teal-950/60 text-slate-400 uppercase text-[10px]">
+              <tr>
+                <th class="p-2.5">User Details</th>
+                <th class="p-2.5">Mobile Number</th>
+                <th class="p-2.5">Wallet Balance</th>
+                <th class="p-2.5">Referred By</th>
+                <th class="p-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody" class="divide-y divide-teal-900/30 font-medium">
+              <tr>
+                <td colspan="5" class="p-4 text-center text-slate-500">Loading users from Supabase...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: DEPOSITS & UTR VERIFICATION -->
+    <div id="tabContent_deposits" class="tab-pane space-y-3 hidden">
+      <div class="bg-[#0f1d21] p-4 rounded-2xl border border-teal-900/60 space-y-3 shadow-md">
+        <div class="border-b border-teal-900/40 pb-2 flex justify-between items-center">
+          <div>
+            <h3 class="font-bold text-sm text-amber-400 flex items-center gap-2">
+              <i class="fa-solid fa-receipt"></i> Deposit Requests &amp; UTR Verification
+            </h3>
+            <p class="text-[11px] text-slate-400">Verify the 12-digit UTR submitted by the user and credit the wallet in one click.</p>
+          </div>
+          <span class="text-[10px] bg-amber-400/20 text-amber-300 font-bold px-2 py-0.5 rounded-full">5% Deposit Bonus Included</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-300">
+            <thead class="bg-teal-950/60 text-slate-400 uppercase text-[10px]">
+              <tr>
+                <th class="p-2.5">Date &amp; Time</th>
+                <th class="p-2.5">User</th>
+                <th class="p-2.5">Amount</th>
+                <th class="p-2.5">12-Digit UTR Code</th>
+                <th class="p-2.5">Receipt Screenshot</th>
+                <th class="p-2.5">Status</th>
+                <th class="p-2.5 text-right">Verification Action</th>
+              </tr>
+            </thead>
+            <tbody id="depositsTableBody" class="divide-y divide-teal-900/30">
+              <tr>
+                <td colspan="7" class="p-4 text-center text-slate-500">No pending deposits.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: WITHDRAWALS VERIFICATION -->
+    <div id="tabContent_withdrawals" class="tab-pane space-y-3 hidden">
+      <div class="bg-[#0f1d21] p-4 rounded-2xl border border-teal-900/60 space-y-3 shadow-md">
+        <div class="border-b border-teal-900/40 pb-2 flex justify-between items-center">
+          <div>
+            <h3 class="font-bold text-sm text-rose-400 flex items-center gap-2">
+              <i class="fa-solid fa-money-bill-transfer"></i> Withdrawal Requests &amp; Payouts
+            </h3>
+            <p class="text-[11px] text-slate-400">After verifying the user's UPI payment, select "Mark as Paid" or Reject.</p>
+          </div>
+          <span class="text-[10px] bg-rose-500/20 text-rose-300 font-bold px-2 py-0.5 rounded-full">₹1,000–₹5,000</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-300">
+            <thead class="bg-teal-950/60 text-slate-400 uppercase text-[10px]">
+              <tr>
+                <th class="p-2.5">Date &amp; Time</th>
+                <th class="p-2.5">User</th>
+                <th class="p-2.5">Amount</th>
+                <th class="p-2.5">Payout Details (UPI / Bank)</th>
+                <th class="p-2.5">Status</th>
+                <th class="p-2.5 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="withdrawalsTableBody" class="divide-y divide-teal-900/30">
+              <tr>
+                <td colspan="7" class="p-4 text-center text-slate-500">No withdrawal requests yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: SETTINGS & AGENTS -->
+    <!-- TAB: LIVE RISK & BET ANALYTICS (1:80 / 1:8 RATE) -->
+    <div id="tabContent_analytics" class="tab-pane space-y-4 hidden">
+    <!-- TAB: TODAY'S ALL-MARKET BET CHECK -->
+    <div class="bg-[#0f1d21] p-4 rounded-2xl border border-amber-500/30 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="font-bold text-sm text-amber-300">All Market Bet Check — Today Only</h3>
+          <p id="todayBetDateLabel" class="text-[10px] text-slate-400">Current India date • Old dates excluded</p>
+        </div>
+        <button onclick="loadTodayBetSummary()" class="px-3 py-2 bg-amber-400 text-teal-950 font-black text-xs rounded-xl"><i class="fa-solid fa-rotate mr-1"></i> Refresh Bets</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div class="bg-black/40 p-3 rounded-xl border border-teal-900/40"><span class="text-[10px] text-slate-400 block">Today's Total Bet</span><strong id="todayBetTotalAmount" class="text-lg text-emerald-400">₹0.00</strong></div>
+        <div class="bg-black/40 p-3 rounded-xl border border-teal-900/40"><span class="text-[10px] text-slate-400 block">Total Bet Entries</span><strong id="todayBetTotalCount" class="text-lg text-amber-300">0</strong></div>
+      </div>
+      <div class="max-h-80 overflow-auto">
+        <table class="w-full text-left text-xs text-slate-300">
+          <thead class="bg-teal-950/70 text-slate-400 uppercase text-[10px] sticky top-0"><tr><th class="p-2">Market</th><th class="p-2">Round</th><th class="p-2">Number</th><th class="p-2 text-right">Total Bet</th><th class="p-2 text-right">Entries</th></tr></thead>
+          <tbody id="todayBetSummaryRows" class="divide-y divide-teal-900/30"><tr><td colspan="5" class="p-4 text-center text-slate-500">Tap Refresh Bets to load today's bets.</td></tr></tbody>
+        </table>
+      </div>
+      <p class="text-[10px] text-slate-500">Highest amount appears first within each market and FR/SR round. Only bets placed today (India time) are included.</p>
+    </div>
+
+
+      <div class="bg-[#0f1d21] p-4 rounded-2xl border border-teal-900/60 space-y-3">
+        <div class="flex flex-wrap gap-3 items-center justify-between">
+          <div>
+            <h3 class="font-bold text-sm text-amber-300">Live Risk & Bet Liability Matrix (1:80 / 1:8 Payout)</h3>
+            <p class="text-[11px] text-slate-400">Total pool collection and maximum payout projection for numbers 00–99.</p>
+          </div>
+          <div class="flex gap-2">
+            <select id="analyticsMarketSelect" onchange="calculateLiveRiskAnalytics()" class="bg-black/50 border border-teal-800 text-xs p-2 rounded-xl text-white outline-none">
+              <option value="Teer Play">Teer Play (1 Min)</option>
+              <option value="Shillong Teer (Evening)" selected>Shillong Teer (Evening)</option>
+              <option value="Khanapara Teer (Evening)">Khanapara Teer (Evening)</option>
+              <option value="Khanapara Night Teer">Khanapara Night Teer</option>
+              
+            </select>
+            <select id="analyticsRoundSelect" onchange="calculateLiveRiskAnalytics()" class="bg-black/50 border border-teal-800 text-xs p-2 rounded-xl text-white outline-none">
+              <option value="FR">First Round (FR)</option>
+              <option value="SR">Second Round (SR)</option>
+            </select>
+            <button onclick="calculateLiveRiskAnalytics()" class="px-3 py-1 bg-amber-400 text-teal-950 font-bold text-xs rounded-xl hover:bg-amber-300"><i class="fa-solid fa-rotate mr-1"></i> Refresh</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5 pt-2">
+          <div class="bg-black/40 p-3 rounded-xl border border-teal-900/40">
+            <span class="text-[10px] text-slate-400 block">Total Pool Collection</span>
+            <span id="kpiTotalPool" class="text-base font-bold text-emerald-400">₹0.00</span>
+          </div>
+          <div class="bg-black/40 p-3 rounded-xl border border-teal-900/40">
+            <span class="text-[10px] text-slate-400 block">1:80 / 1:8 Max Liability (direct 1:80 / house-ending 1:8)</span>
+            <span id="kpiMaxLiability" class="text-base font-bold text-rose-400">₹0.00</span>
+          </div>
+          <div class="bg-black/40 p-3 rounded-xl border border-teal-900/40">
+            <span class="text-[10px] text-slate-400 block">Highest Payout Result</span>
+            <span id="kpiTopGuti" class="text-base font-bold text-amber-400">--</span>
+          </div>
+          <div class="bg-black/40 p-3 rounded-xl border border-teal-900/40">
+            <span class="text-[10px] text-slate-400 block">House Risk Status</span>
+            <span id="kpiRiskStatus" class="text-xs font-bold text-emerald-400">Safe / Profitable</span>
+          </div>
+        </div>
+
+        <div class="max-h-72 overflow-y-auto">
+          <table class="w-full text-left text-xs text-slate-300">
+            <thead class="bg-teal-950/60 text-slate-400 uppercase text-[10px] sticky top-0">
+              <tr>
+                <th class="p-2">Result (00-99)</th>
+                <th class="p-2">Winning Stake Exposure</th>
+                <th class="p-2">Projected Payout (1:80 / 1:8)</th>
+                <th class="p-2">Net House Margin</th>
+                <th class="p-2 text-right">Risk Tag</th>
+              </tr>
+            </thead>
+            <tbody id="riskTableRows" class="divide-y divide-teal-900/30">
+              <tr><td colspan="5" class="p-4 text-center text-slate-500">No bets placed yet for this round.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: MARKET SCHEDULE & CUTOFF TIMERS -->
+    <div id="tabContent_schedule" class="tab-pane space-y-3 hidden">
+      <div class="bg-[#0f1d21] p-4 rounded-2xl border border-teal-900/60 space-y-3">
+        <h3 class="font-bold text-sm text-amber-300">Market Timings & Cutoff Sync</h3>
+        <p class="text-[11px] text-slate-400">Update FR and SR timings for each market. The countdown timer syncs automatically in the user app.</p>
+        <div id="adminScheduleCards" class="space-y-2"></div>
+      </div>
+    </div>
+
+    <div id="tabContent_support" class="tab-pane space-y-3 hidden">
+      <div class="bg-[#0f1d21] p-4 rounded-2xl border border-teal-900/60 space-y-3">
+        <div class="flex items-center justify-between"><div><h3 class="font-bold text-sm text-amber-300">Private Agent Chats</h3><p class="text-[11px] text-slate-400">Only admin panel and the matching user can read these messages.</p></div><button onclick="loadAdminSupportList()" class="px-3 py-2 bg-teal-800 rounded-lg text-xs">Refresh</button></div>
+        <div class="grid md:grid-cols-2 gap-3">
+          <div id="adminSupportThreads" class="space-y-2 max-h-[520px] overflow-y-auto"><p class="text-xs text-slate-500">Loading chats...</p></div>
+          <div class="bg-black/30 rounded-xl p-3 flex flex-col min-h-[360px]">
+            <p id="adminSupportChatTitle" class="text-xs font-bold text-amber-300 mb-2">Select a user chat</p>
+            <div id="adminSupportMessages" class="flex-1 overflow-y-auto space-y-2 text-xs"><p class="text-slate-500">Messages will appear here.</p></div>
+            <form onsubmit="sendAdminSupportReply(event)" class="flex gap-2 border-t border-teal-900 pt-2 mt-2">
+              <input id="adminSupportReply" maxlength="2000" placeholder="Write private reply..." class="flex-1 min-w-0 bg-black/50 border border-teal-800 rounded-xl p-2 text-xs text-white" required>
+              <button class="px-3 rounded-xl bg-amber-400 text-teal-950 font-bold text-xs">Send</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tabContent_settings" class="tab-pane space-y-3 hidden">
+      <div class="bg-[#0f1d21] p-4 rounded-2xl border border-amber-500/40 space-y-3">
+        <div class="flex items-center justify-between gap-2"><div><h3 class="font-black text-sm text-amber-300">🎁 Common Redeem Codes</h3><p class="text-[11px] text-slate-400">Daily auto-generation, one common code, one claim per account.</p></div><button onclick="loadRedeemCodesAdmin()" class="px-3 py-2 bg-teal-800 rounded-lg text-xs font-bold">Refresh</button></div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="text-xs text-slate-300 flex items-center gap-2"><input id="redeemDailyEnabled" type="checkbox" checked class="accent-amber-400"> Daily auto code</label>
+          <label class="text-xs text-slate-300">Daily user limit
+            <select id="redeemDailyLimit" class="mt-1 w-full bg-black/50 border border-teal-800 rounded-lg p-2 text-white"><option value="100">100 users</option><option value="500">500 users</option></select>
+          </label>
+        </div>
+        <button onclick="saveRedeemSettingsAdmin()" class="w-full py-2.5 bg-teal-700 hover:bg-teal-600 rounded-xl text-xs font-black">Save Auto Settings</button>
+        <div class="border-t border-teal-900 pt-3 space-y-2">
+          <label class="block text-xs text-slate-300">Manual code user limit
+            <select id="redeemManualLimit" class="mt-1 w-full bg-black/50 border border-teal-800 rounded-lg p-2 text-white"><option value="100">100 users</option><option value="500">500 users</option></select>
+          </label>
+          <button id="redeemManualGenerateBtn" onclick="generateRedeemCodeAdmin()" class="w-full py-3 bg-gradient-to-r from-amber-300 to-yellow-500 text-teal-950 rounded-xl font-black text-sm">✨ GENERATE COMMON REDEEM CODE</button>
+          <p id="redeemAdminStatus" class="text-[11px] text-amber-200"></p>
+        </div>
+        <div class="border-t border-teal-900 pt-3"><h4 class="text-xs font-bold text-teal-200 mb-2">Recent Codes</h4><div id="redeemAdminList" class="space-y-2 text-xs text-slate-300"><p class="text-slate-500">Open Settings to load codes.</p></div></div>
+      </div>
+
+
+      <!-- Agent Ledger -->
+      <div class="bg-[#0f1d21] p-4 rounded-2xl border border-teal-900/60 space-y-2">
+        <h3 class="font-bold text-sm text-amber-300">Agent &amp; Referral Secret Commission Ledger</h3>
+        <p class="text-[11px] text-slate-400">Display: ₹100/₹1000. Actual amount credited in Supabase: <b>₹5 per ₹1000 deposit</b> and <b>₹50 per ₹1000 bet</b>.</p>
+        <div id="agentEarningsList" class="bg-black/40 p-3 rounded-xl text-xs font-mono text-emerald-400 max-h-40 overflow-y-auto">
+          No referral transactions recorded yet.
+        </div>
+      </div>
+
+      <!-- Settings -->
+      <div class="bg-[#0f1d21] p-4 rounded-2xl border border-teal-900/60 space-y-3">
+        <h3 class="font-bold text-sm text-teal-300">Helpline &amp; Payment Settings</h3>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">Helpline / WhatsApp Number:</label>
+          <input type="text" id="cfgPhone" value="+918134834380" class="w-full bg-black/50 border border-teal-800 rounded-xl p-2.5 text-xs font-mono text-white outline-none">
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">Deposit UPI Receiver ID:</label>
+          <input type="text" id="cfgUpi" value="8134834380@mbk" class="w-full bg-black/50 border border-teal-800 rounded-xl p-2.5 text-xs font-mono text-white outline-none">
+        </div>
+        <div class="space-y-2">
+          <label class="text-xs text-slate-400 block">Upload / Change Static Wallet QR Image:</label>
+          <input type="file" id="cfgQrImage" accept="image/png,image/jpeg,image/webp" class="w-full text-xs text-slate-300">
+          <img id="cfgQrPreview" alt="Uploaded wallet QR preview" class="hidden w-36 h-36 object-contain bg-white rounded-xl p-2">
+          <p class="text-[10px] text-amber-300">The uploaded QR is static. An amount-specific QR will be generated automatically from the UPI ID.</p>
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">Live Scrolling Marquee Notice / Headline:</label>
+          <textarea id="cfgMarquee" rows="2" class="w-full bg-black/50 border border-teal-800 rounded-xl p-2.5 text-xs text-white outline-none">WINNING INSTANT WALLET • 6 DAYS OPEN (SUNDAY OFF) • 10 MIN CUTOFF • HELPLINE +918134834380</textarea>
+        </div>
+        <button onclick="saveSettings()" class="w-full py-2.5 bg-teal-800 hover:bg-teal-700 text-amber-300 font-bold rounded-xl text-xs transition">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: VIEW USER PROFILE & EDIT WALLET -->
+  <div id="userModal" class="fixed inset-0 bg-black/80 z-50 hidden overflow-y-auto overscroll-contain p-2 sm:p-4" style="-webkit-overflow-scrolling:touch;">
+    <div class="min-h-full flex items-start sm:items-center justify-center">
+    <div class="my-2 sm:my-4 bg-[#0f1d21] border border-teal-800 rounded-3xl p-5 max-w-sm w-full max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain space-y-4 shadow-2xl" style="-webkit-overflow-scrolling:touch;">
+      <div class="flex justify-between items-center border-b border-teal-900/60 pb-2">
+        <h3 class="font-bold text-sm text-amber-400 flex items-center gap-2">
+          <i class="fa-solid fa-user-gear"></i> User Profile &amp; Wallet
+        </h3>
+        <button onclick="closeUserModal()" class="text-slate-400 hover:text-white p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="bg-black/40 p-3 rounded-2xl space-y-2 text-xs">
+        <div class="flex justify-between"><span class="text-slate-400">Name:</span> <span id="mUserName" class="font-bold text-white">--</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Mobile:</span> <span id="mUserPhone" class="font-mono text-amber-300 font-bold">--</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Current Balance:</span> <span id="mUserBalance" class="font-black text-amber-400 text-sm">₹0.00</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Total Deposits:</span> <span id="mUserTotalDeposits" class="font-black text-emerald-400">₹0.00</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Total Withdrawals:</span> <span id="mUserTotalWithdrawals" class="font-black text-rose-400">₹0.00</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Total Bets Placed:</span> <span id="mUserTotalBets" class="font-bold text-teal-300">0 Bets</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Today Bet Amount:</span> <span id="mUserTodayBetAmount" class="font-bold text-white">₹0.00</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Today Win:</span> <span id="mUserTodayWin" class="font-bold text-emerald-300">₹0.00</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Today Loss:</span> <span id="mUserTodayLoss" class="font-bold text-rose-300">₹0.00</span></div>
+        <div id="mUserActivityList" class="mt-2 border-t border-teal-900/50 pt-2 text-[10px] text-slate-400">Loading today's activity...</div>
+        <div class="flex justify-between"><span class="text-slate-400">Referred By:</span> <span id="mUserReferredBy" class="text-slate-300">Direct</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Registered Date:</span> <span id="mUserCreatedAt" class="text-slate-400">--</span></div>
+      </div>
+
+      <div class="space-y-2 border-t border-rose-900/60 pt-3">
+        <label class="text-xs font-bold text-rose-300 block"><i class="fa-solid fa-key mr-1"></i> Reset User Password</label>
+        <input type="password" id="mUserNewPassword" minlength="8" maxlength="128" autocomplete="new-password" placeholder="New password (8–128 characters)" class="w-full bg-black/50 border border-rose-800 rounded-xl p-2.5 text-xs text-white outline-none">
+        <input type="password" id="mUserConfirmPassword" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Confirm new password" class="w-full bg-black/50 border border-rose-800 rounded-xl p-2.5 text-xs text-white outline-none">
+        <button onclick="adminResetUserPassword()" class="w-full py-2.5 bg-rose-700 hover:bg-rose-600 text-white font-black rounded-xl text-xs"><i class="fa-solid fa-lock-open mr-1"></i> Reset Password</button>
+        <p class="text-[10px] text-slate-500">Only the login password changes. Wallet, bets, deposits and transaction history remain unchanged. Share the new password securely with the verified account owner.</p>
+        <p id="mUserPasswordResetStatus" class="text-[10px] text-slate-300"></p>
+      </div>
+
+      <div class="space-y-2 border-t border-teal-900/60 pt-3">
+        <label class="text-xs font-bold text-amber-300 block">Assigned Agent WhatsApp Number:</label>
+        <input type="tel" id="mUserAgentNumber" inputmode="tel" placeholder="e.g. +918123456789" class="w-full bg-black/50 border border-teal-800 rounded-xl p-2.5 text-xs text-white outline-none">
+        <button onclick="saveAssignedAgentNumber()" class="w-full py-2 bg-teal-700 hover:bg-teal-600 text-white font-bold rounded-xl text-xs">Save Agent Number</button>
+        <p class="text-[10px] text-slate-500">This number will be shown when this user asks AI support for their Agent Number.</p>
+      </div>
+      <div class="space-y-2">
+        <label class="text-xs font-bold text-amber-300 block">Adjust Wallet Balance (+/-):</label>
+        <div class="flex gap-2">
+          <input type="number" id="adjustAmtInput" min="0.01" step="0.01" placeholder="Amount (e.g. 100)" class="w-full bg-black/50 border border-teal-800 rounded-xl p-2.5 text-xs text-white outline-none">
+        </div>
+        <input type="text" id="adjustReasonInput" maxlength="180" placeholder="Reason / note (optional)" class="w-full bg-black/50 border border-teal-800 rounded-xl p-2.5 text-xs text-white outline-none">
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button onclick="adjustUserBalance('add')" class="py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs shadow">
+            <i class="fa-solid fa-plus mr-1"></i> Add Balance
+          </button>
+          <button onclick="adjustUserBalance('deduct')" class="py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl text-xs shadow">
+            <i class="fa-solid fa-minus mr-1"></i> Deduct Balance
+          </button>
+        </div>
+      </div>
+    </div>
+    </div>
+  </div>
+
+  <script>
+    // Volatile compatibility storage only; admin data is fetched from Supabase.
+    const ACCOUNT_API_URL = 'https://qzbqmbrzmfggzzeufkyh.supabase.co/functions/v1/account-api';
+    const ACCOUNT_API_KEY = 'sb_publishable_Z2ij7JqELoVfBQ75wrSrFg_bKDt3aj1';
+    let adminSessionToken = null;
+    let adminUser = null;
+    async function adminApi(action, payload = {}, authenticated = true) {
+      const headers = { 'Content-Type': 'application/json', 'apikey': ACCOUNT_API_KEY, 'Authorization': 'Bearer ' + ACCOUNT_API_KEY };
+      if (authenticated && adminSessionToken) headers['x-session-token'] = adminSessionToken;
+      const response = await fetch(ACCOUNT_API_URL, { method: 'POST', headers, body: JSON.stringify({ action, ...payload }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || ('API error ' + response.status));
+      return data;
+    }
+
+    let selectedAdminSupportConversation = null;
+
+    async function loadAdminSupportList() {
+      const box = document.getElementById('adminSupportThreads');
+      if (!box || !adminSessionToken) return;
+      try {
+        const data = await adminApi('admin_support_list');
+        box.innerHTML = '';
+        const items = data.conversations || [];
+        if (!items.length) { box.textContent = 'No agent chats yet.'; return; }
+        items.forEach(item => {
+          const user = Array.isArray(item.app_users) ? item.app_users[0] : item.app_users;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left p-3 rounded-xl border border-teal-900 bg-black/30 hover:bg-teal-950';
+          const title = document.createElement('div'); title.className='font-bold text-xs text-white';
+          title.textContent = (user?.name || 'User') + ' • ' + (item.category || 'general').toUpperCase();
+          const sub = document.createElement('div'); sub.className='text-[10px] text-slate-400 mt-1';
+          sub.textContent = (user?.phone || '') + ' · ' + (item.last_message || 'No messages yet');
+          btn.append(title,sub);
+          btn.addEventListener('click', () => openAdminSupportConversation(item.id, title.textContent));
+          box.appendChild(btn);
+        });
+      } catch (error) { box.textContent = error.message || 'Could not load agent chats.'; }
+    }
+
+    async function openAdminSupportConversation(id, title) {
+      selectedAdminSupportConversation = id;
+      document.getElementById('adminSupportChatTitle').textContent = title;
+      await loadAdminSupportMessages();
+    }
+
+    async function loadAdminSupportMessages() {
+      if (!selectedAdminSupportConversation) return;
+      const data = await adminApi('admin_support_messages', { conversation_id: selectedAdminSupportConversation });
+      const box = document.getElementById('adminSupportMessages');
+      box.innerHTML = '';
+      (data.messages || []).forEach(item => {
+        const bubble = document.createElement('div');
+        bubble.className = item.sender_role === 'admin' ? 'ml-auto max-w-[90%] rounded-xl bg-teal-900 p-2.5 text-white' : 'mr-auto max-w-[90%] rounded-xl bg-slate-800 p-2.5 text-slate-100';
+        const label = document.createElement('div');
+        label.textContent = (item.sender_role === 'admin' ? 'You: ' : 'User: ') + item.message;
+        bubble.appendChild(label);
+        if (item.attachment_url) {
+          const link = document.createElement('a');
+          link.href = item.attachment_url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.className = 'block mt-2';
+          const image = document.createElement('img');
+          image.src = item.attachment_url;
+          image.alt = 'Customer screenshot';
+          image.loading = 'lazy';
+          image.className = 'max-w-full max-h-72 rounded-lg object-contain bg-black/20';
+          image.onerror = () => {
+            const note = document.createElement('p');
+            note.className = 'mt-2 text-xs text-amber-300';
+            note.textContent = 'Screenshot preview unavailable. Tap to open the image.';
+            image.replaceWith(note);
+          };
+          link.appendChild(image);
+          bubble.appendChild(link);
+        }
+        box.appendChild(bubble);
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendAdminSupportReply(event) {
+      event.preventDefault();
+      if (!selectedAdminSupportConversation) { alert('Select a user chat first.'); return; }
+      const input = document.getElementById('adminSupportReply');
+      const message = input.value.trim();
+      if (!message) return;
+      try {
+        await adminApi('admin_support_reply', { conversation_id: selectedAdminSupportConversation, message });
+        input.value = '';
+        await loadAdminSupportMessages();
+        await loadAdminSupportList();
+      } catch (error) { alert(error.message || 'Reply could not be sent.'); }
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>\"']/g, character => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '\"':'&quot;', "'":'&#39;' }[character]));
+    }
+
+    let allUsersCache = {};
+    let allDepositsCache = {};
+    let allWithdrawalsCache = {};
+    let activeModalUserPhone = null;
+
+    /* Removed disabled legacy checkPass handler. */
+
+
+    async function loadRedeemCodesAdmin() {
+      const list = document.getElementById('redeemAdminList');
+      if (!list || !adminSessionToken) return;
+      list.innerHTML = '<p class="text-slate-500">Loading…</p>';
+      try {
+        const data = await adminApi('admin_redeem_codes');
+        const settings = data.settings || {};
+        document.getElementById('redeemDailyEnabled').checked = settings.daily_enabled !== false;
+        document.getElementById('redeemDailyLimit').value = String(settings.daily_limit || 100);
+        list.innerHTML = '';
+        const codes = Array.isArray(data.codes) ? data.codes : [];
+        if (!codes.length) { list.textContent = 'No redeem codes generated yet.'; return; }
+        codes.forEach(code => {
+          const card = document.createElement('div');
+          card.className = 'rounded-xl border border-teal-900 bg-black/30 p-3 space-y-1';
+          const head = document.createElement('div'); head.className = 'flex justify-between gap-2 font-black text-amber-300';
+          const codeText = document.createElement('span'); codeText.textContent = code.code;
+          const count = document.createElement('span'); count.className = 'text-[10px] text-teal-200'; count.textContent = Number(code.redeemed_count) + '/' + Number(code.max_redemptions);
+          head.append(codeText, count);
+          const meta = document.createElement('p'); meta.className = 'text-[10px] text-slate-400';
+          meta.textContent = String(code.source).toUpperCase() + ' • ' + new Date(code.created_at).toLocaleString() + ' • ' + (code.telegram_posted_at ? 'Telegram posted' : (code.telegram_error || 'Telegram pending')) + ' • ' + (code.push_sent_at ? 'Push sent' : (code.push_error || 'Push pending'));
+          card.append(head, meta); list.appendChild(card);
+        });
+      } catch (error) { list.textContent = error.message || 'Could not load redeem codes.'; }
+    }
+    async function saveRedeemSettingsAdmin() {
+      const status = document.getElementById('redeemAdminStatus');
+      try {
+        await adminApi('admin_save_redeem_settings', {
+          daily_enabled: document.getElementById('redeemDailyEnabled').checked,
+          daily_limit: Number(document.getElementById('redeemDailyLimit').value)
+        });
+        status.textContent = 'Daily redeem settings saved.';
+      } catch (error) { status.textContent = error.message || 'Settings save failed.'; }
+    }
+    async function generateRedeemCodeAdmin() {
+      const button = document.getElementById('redeemManualGenerateBtn');
+      const status = document.getElementById('redeemAdminStatus');
+      if (!confirm('Generate a new common redeem code and notify all users?')) return;
+      button.disabled = true; button.textContent = 'Generating…';
+      try {
+        const data = await adminApi('admin_create_redeem_code', { max_redemptions: Number(document.getElementById('redeemManualLimit').value) });
+        status.textContent = 'Generated: ' + data.code.code + ' • ' + (data.push?.sent ? 'Push notification sent.' : 'Push: ' + (data.push?.reason || 'pending'));
+        await loadRedeemCodesAdmin();
+      } catch (error) { status.textContent = error.message || 'Code generation failed.'; }
+      finally { button.disabled = false; button.textContent = '✨ GENERATE COMMON REDEEM CODE'; }
+    }
+
+    let adminCurrentTab = 'results';
+    let adminHandlingPopstate = false;
+
+    // Keep Android/browser Back navigation inside the admin panel.
+    // Tab changes create admin-only history entries; leaving the panel is blocked.
+    (function initializeAdminBackNavigation() {
+      const initialTab = location.hash.startsWith('#admin-')
+        ? location.hash.slice(7) : 'results';
+      adminCurrentTab = document.getElementById('tabContent_' + initialTab) ? initialTab : 'results';
+      history.replaceState({ adminPanel: true, adminTab: adminCurrentTab }, '', '#admin-' + adminCurrentTab);
+      history.pushState({ adminPanel: true, adminTab: adminCurrentTab, guard: true }, '', '#admin-' + adminCurrentTab);
+      window.addEventListener('popstate', (event) => {
+        const userModal = document.getElementById('userModal');
+        if (userModal && !userModal.classList.contains('hidden')) {
+          closeUserModal(true);
+        }
+        if (event.state && event.state.adminPanel) {
+          adminHandlingPopstate = true;
+          adminCurrentTab = event.state.adminTab || adminCurrentTab || 'results';
+          switchTab(adminCurrentTab, true);
+          adminHandlingPopstate = false;
+        } else {
+          history.pushState({ adminPanel: true, adminTab: adminCurrentTab, guard: true }, '', '#admin-' + adminCurrentTab);
+        }
+      });
+    })();
+
+    function switchTab(tabId, fromHistory = false) {
+      if (!document.getElementById('tabContent_' + tabId)) return;
+      if (!fromHistory && !adminHandlingPopstate && tabId !== adminCurrentTab) {
+        history.pushState({ adminPanel: true, adminTab: tabId }, '', '#admin-' + tabId);
+      }
+      adminCurrentTab = tabId;
+      document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.admin-tab-btn').forEach(el => {
+        el.className = "admin-tab-btn flex-1 py-2 px-3 rounded-xl text-slate-300 hover:text-white transition whitespace-nowrap";
+      });
+
+      const pane = document.getElementById('tabContent_' + tabId);
+      const btn = document.getElementById('tabBtn_' + tabId);
+      if (pane) pane.classList.remove('hidden');
+      if (btn) btn.className = "admin-tab-btn flex-1 py-2 px-3 rounded-xl bg-amber-400 text-teal-950 font-bold transition whitespace-nowrap";
+      if (tabId === 'settings') loadRedeemCodesAdmin();
+      if (tabId === 'analytics') loadTodayBetSummary();
+      if (tabId === 'users') refreshActiveUsersCount();
+    }
+
+    // INITIALIZE REALTIME SYNC FOR USERS, DEPOSITS, WITHDRAWALS
+    /* Removed disabled legacy initAdminDataSync handler. */
+
+    // RENDER USERS
+    function renderUsersList() {
+      const tbody = document.getElementById('usersTableBody');
+      let phones = Object.keys(allUsersCache);
+      // Sort or reverse so newest/recent registered users appear at the top
+      phones.reverse();
+      document.getElementById('statTotalUsers').innerText = phones.length;
+      document.getElementById('tabCountUsers').innerText = phones.length;
+
+      let totalWalletSum = 0;
+      phones.forEach(p => {
+        totalWalletSum += parseFloat(allUsersCache[p].balance || 0);
+      });
+      document.getElementById('statTotalWallet').innerText = '₹' + totalWalletSum.toFixed(0);
+
+      if (phones.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-500">No users have registered yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = phones.map((p, index) => {
+        const u = allUsersCache[p];
+        const bal = parseFloat(u.balance || 0).toFixed(2);
+        return `
+          <tr onclick="openUserModal('${u.phone}')" class="hover:bg-teal-950/30 transition cursor-pointer" title="Click to view/edit user wallet">
+            <td class="p-2.5">
+              <div class="font-bold text-white flex items-center gap-1.5">
+                ${escapeHtml(u.name || 'User')}
+                <span class="bg-amber-400/20 text-amber-300 font-mono text-[9px] px-1.5 py-0.5 rounded border border-amber-400/30">${escapeHtml(u.uid || ('UID_' + (1001 + index)))}</span>
+              </div>
+              <div class="text-[10px] text-slate-400">Reg: ${escapeHtml(u.createdAt || 'Recent')}</div>
+              <div class="text-[10px] text-teal-300">Agent: ${escapeHtml(u.agent_number || 'Not assigned')}</div>
+            </td>
+            <td class="p-2.5 font-mono text-amber-300 font-semibold">+91 ${escapeHtml(u.phone)}</td>
+            <td class="p-2.5 font-black text-emerald-400 underline">₹${bal} (Edit)</td>
+            <td class="p-2.5 text-slate-400">${escapeHtml(u.referredBy ? u.referredBy : 'Direct')}</td>
+            <td class="p-2.5 text-right flex justify-end gap-1.5 items-center" onclick="event.stopPropagation()">
+              <button onclick="toggleBlockUser('${u.phone}', ${u.isBlocked || false})" class="px-2 py-1 rounded-lg text-[11px] font-bold ${u.isBlocked ? 'bg-emerald-500 text-black' : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'}">
+                ${u.isBlocked ? 'Unblock' : 'Block'}
+              </button>
+              <button onclick="openUserModal('${u.phone}')" class="px-2.5 py-1 bg-amber-400/20 hover:bg-amber-400/30 text-amber-300 border border-amber-400/30 rounded-lg text-xs font-bold transition">
+                <i class="fa-solid fa-wallet mr-1"></i> Balance
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function refreshActiveUsersCount() {
+      const count = document.getElementById('activeUsersCount');
+      if (!count) return;
+      count.textContent = '…';
+      try {
+        const data = await adminApi('admin_active_users');
+        const items = Array.isArray(data.items) ? data.items : [];
+        count.textContent = String(Number.isFinite(Number(data.total)) ? Number(data.total) : items.length);
+      } catch (e) {
+        count.textContent = '!';
+        console.error('Active users count failed:', e);
+      }
+    }
+
+    async function loadActiveUsersPanel() {
+      const panel = document.getElementById('activeUsersPanel');
+      const list = document.getElementById('activeUsersList');
+      panel.classList.remove('hidden');
+      list.textContent = 'Loading active users...';
+      try {
+        const data = await adminApi('admin_active_users');
+        const items = Array.isArray(data.items) ? data.items : [];
+        document.getElementById('activeUsersCount').textContent = String(Number.isFinite(Number(data.total)) ? Number(data.total) : items.length);
+        if (!items.length) { list.textContent = 'No users active in the last 2 days.'; return; }
+        list.innerHTML = '';
+        items.forEach(u => {
+          const phone = String(u.phone || '');
+          const when = u.last_activity_at ? new Date(u.last_activity_at).toLocaleString() : '--';
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 border-b border-teal-900/40 pb-2';
+          const info = document.createElement('div');
+          const name = document.createElement('div');
+          name.className = 'font-bold text-white';
+          name.textContent = (u.name || 'User') + ' (' + (u.uid || '') + ')';
+          const detail = document.createElement('div');
+          detail.className = 'text-slate-400';
+          detail.textContent = '+91 ' + phone + ' · ' + when;
+          info.append(name, detail);
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'px-2 py-1 rounded bg-amber-400/20 text-amber-300 font-bold';
+          button.textContent = 'Activity / Edit';
+          button.addEventListener('click', async () => {
+            button.disabled = true;
+            button.textContent = 'Opening...';
+            try {
+              let cached = Object.values(allUsersCache || {}).find(x => String(x.id || '') === String(u.id || ''));
+              if (!cached) {
+                await initAdminDataSync();
+                cached = Object.values(allUsersCache || {}).find(x => String(x.id || '') === String(u.id || ''));
+              }
+              if (!cached) throw new Error('User profile not found. Refresh Admin Panel and try again.');
+              openUserModal(cached.phone);
+            } catch (error) {
+              alert(error.message || 'Could not open user profile');
+            } finally {
+              button.disabled = false;
+              button.textContent = 'Activity / Edit';
+            }
+          });
+          row.append(info, button);
+          list.appendChild(row);
+        });
+      } catch (e) { list.textContent = 'Could not load active users: ' + (e.message || e); }
+    }
+
+    function filterUsersList() {
+      const query = document.getElementById('userSearchInput').value.toLowerCase();
+      const rows = document.querySelectorAll('#usersTableBody tr');
+      rows.forEach(r => {
+        const text = r.innerText.toLowerCase();
+        r.style.display = text.includes(query) ? '' : 'none';
+      });
+    }
+
+    function openActiveUserModal(userId, phone) {
+      const cachedUsers = Object.values(allUsersCache || {});
+      const byId = cachedUsers.find(u => String(u.id || '') === String(userId || ''));
+      if (byId) return openUserModal(byId.phone);
+      const digits = String(phone || '').replace(/\\D/g, '');
+      const byPhone = cachedUsers.find(u => String(u.phone || '').replace(/\\D/g, '') === digits);
+      if (byPhone) return openUserModal(byPhone.phone);
+      alert('User profile data not loaded. Please refresh the Admin Panel and try again.');
+    }
+
+    function openUserModal(phone) {
+      const u = allUsersCache[phone];
+      if (!u) return;
+      activeModalUserPhone = phone;
+      document.getElementById('mUserName').innerText = (u.name || 'User') + ' (' + (u.uid || ('UID_' + 1001)) + ')';
+      document.getElementById('mUserPhone').innerText = '+91 ' + u.phone;
+      document.getElementById('mUserBalance').innerText = '₹' + parseFloat(u.balance || 0).toFixed(2);
+      document.getElementById('mUserReferredBy').innerText = u.referredBy || 'Direct Registration';
+      document.getElementById('mUserCreatedAt').innerText = u.createdAt || 'Recent';
+      const agentInput = document.getElementById('mUserAgentNumber');
+      if (agentInput) agentInput.value = u.agent_number || '';
+
+      // 1. Calculate Total Approved Deposits
+      let totalDep = 0;
+      Object.values(allDepositsCache || {}).forEach(d => {
+        if (d.phone === phone && d.status === 'approved') {
+          totalDep += parseFloat(d.amount || 0);
+        }
+      });
+      const depElem = document.getElementById('mUserTotalDeposits');
+      if (depElem) depElem.innerText = '₹' + totalDep.toFixed(2);
+
+      // 2. Calculate Total Approved Withdrawals
+      let totalWth = 0;
+      Object.values(allWithdrawalsCache || {}).forEach(w => {
+        if (w.phone === phone && w.status === 'approved') {
+          totalWth += parseFloat(w.amount || 0);
+        }
+      });
+      const wthElem = document.getElementById('mUserTotalWithdrawals');
+      if (wthElem) wthElem.innerText = '₹' + totalWth.toFixed(2);
+
+      // 3. User Total Bets Count
+      const betElem = document.getElementById('mUserTotalBets');
+      if (betElem) betElem.innerText = `${u.betCount || 0} Bets Placed`;
+
+      loadUserTodayActivity(u.id).catch(e => { const el=document.getElementById('mUserActivityList'); if(el) el.textContent='Activity load failed: '+(e.message||e); });
+      document.getElementById('adjustAmtInput').value = '';
+      document.getElementById('adjustReasonInput').value = '';
+      document.getElementById('userModal').classList.remove('hidden');
+      if (!(history.state?.adminPanel && history.state?.userModal)) {
+        history.pushState({ adminPanel: true, adminTab: adminCurrentTab, userModal: true }, '', '#admin-' + adminCurrentTab + '-user');
+      }
+    }
+
+    async function loadUserTodayActivity(userId) {
+      const box = document.getElementById('mUserActivityList');
+      ['mUserTodayBetAmount','mUserTodayWin','mUserTodayLoss'].forEach(id => { const el=document.getElementById(id); if(el) el.textContent='Loading...'; });
+      const data = await adminApi('admin_user_activity', { user_id: userId });
+      document.getElementById('mUserTodayBetAmount').textContent = '₹' + Number(data.total_bet_amount || 0).toFixed(2) + ' (' + Number(data.total_bets || 0) + ' bets)';
+      document.getElementById('mUserTodayWin').textContent = '₹' + Number(data.total_win || 0).toFixed(2);
+      document.getElementById('mUserTodayLoss').textContent = '₹' + Number(data.total_loss || 0).toFixed(2);
+      const rows = data.items || [];
+      box.innerHTML = '<div class="font-bold text-amber-300 mb-1">Today Bet Activity (' + rows.length + ' latest)</div>' +
+        (rows.length ? rows.slice(0,12).map(x => '<div class="flex justify-between gap-2 py-1 border-b border-teal-900/30"><span>' + escapeHtml(x.market || '') + ' ' + escapeHtml(x.round || '') + ' #' + escapeHtml(x.bet_number || '') + ' · ' + escapeHtml(x.status || '') + '</span><span>₹' + Number(x.amount || 0).toFixed(2) + '</span></div>').join('') : '<div>No bets today.</div>');
+    }
+
+    function closeUserModal(fromHistory = false) {
+      const modal = document.getElementById('userModal');
+      if (!modal || modal.classList.contains('hidden')) return;
+      if (!fromHistory && history.state?.adminPanel && history.state?.userModal) {
+        history.back();
+        return;
+      }
+      modal.classList.add('hidden');
+      activeModalUserPhone = null;
+    }
+
+    async function adminResetUserPassword() {
+      const user = allUsersCache[activeModalUserPhone];
+      const password = document.getElementById('mUserNewPassword').value;
+      const confirmPassword = document.getElementById('mUserConfirmPassword').value;
+      const status = document.getElementById('mUserPasswordResetStatus');
+      status.textContent = '';
+      if (!user?.id) { status.textContent = 'User account could not be identified. Refresh and try again.'; return; }
+      if (password.length < 8 || password.length > 128) { status.textContent = 'Password must be 8–128 characters.'; return; }
+      if (password !== confirmPassword) { status.textContent = 'Passwords do not match.'; return; }
+      if (!confirm('Reset password for ' + (user.name || 'this user') + ' (' + user.phone + ')?')) return;
+      const button = document.querySelector('button[onclick="adminResetUserPassword()"]');
+      if (button) { button.disabled = true; button.textContent = 'Resetting…'; }
+      try {
+        await adminApi('admin_reset_user_password', { user_id: user.id, new_password: password });
+        document.getElementById('mUserNewPassword').value = '';
+        document.getElementById('mUserConfirmPassword').value = '';
+        status.textContent = 'Password reset successfully. Account data and wallet were not changed.';
+        alert('Password reset successfully for ' + user.phone + '.');
+      } catch (error) {
+        status.textContent = error.message || 'Password reset failed.';
+      } finally {
+        if (button) { button.disabled = false; button.innerHTML = '<i class="fa-solid fa-lock-open mr-1"></i> Reset Password'; }
+      }
+    }
+
+    async function saveAssignedAgentNumber() {
+      const user = activeModalUserPhone ? allUsersCache[activeModalUserPhone] : null;
+      const agentNumber = document.getElementById('mUserAgentNumber').value.trim();
+      if (!user) return;
+      if (!/^\+?[0-9]{10,15}$/.test(agentNumber)) {
+        alert('Enter a valid WhatsApp number with country code (10-15 digits).');
+        return;
+      }
+      try {
+        const result = await adminApi('admin_assign_agent_number', { user_id: user.id, agent_number: agentNumber });
+        user.agent_number = result.agent_number;
+        renderUsersList();
+        alert('Agent WhatsApp number assigned to this user.');
+      } catch (error) {
+        alert('Could not assign Agent Number: ' + (error.message || error));
+      }
+    }
+
+    /* Removed disabled legacy adjustUserBalance handler. */
+
+    // RENDER DEPOSITS WITH UTR VERIFICATION
+    
+    function viewFullReceipt(depId) {
+      const d = allDepositsCache[depId];
+      if (!d || !d.screenshot) return;
+      document.getElementById('receiptUserMeta').innerText = `User: ${d.name} (${d.phone}) | Amount: ₹${d.amount} | UTR: ${d.utr}`;
+      document.getElementById('fullReceiptImg').src = d.screenshot;
+      document.getElementById('receiptViewerModal').classList.remove('hidden');
+    }
+
+    function closeReceiptViewer() {
+      document.getElementById('receiptViewerModal').classList.add('hidden');
+      document.getElementById('fullReceiptImg').src = '';
+    }
+
+    function renderDepositsList() {
+      const tbody = document.getElementById('depositsTableBody');
+      const depIds = Object.keys(allDepositsCache).sort((a, b) => new Date(allDepositsCache[b]?.created_at || 0).getTime() - new Date(allDepositsCache[a]?.created_at || 0).getTime());
+      const pendingList = depIds.filter(id => allDepositsCache[id].status === 'pending');
+      
+      document.getElementById('statPendingDeposits').innerText = pendingList.length;
+      document.getElementById('tabCountDeposits').innerText = pendingList.length;
+
+      if (depIds.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-500">No deposit requests have been received yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = depIds.map(id => {
+        const d = allDepositsCache[id];
+        const isPending = d.status === 'pending';
+        const isApproved = d.status === 'approved';
+        const utrValid = d.utr && d.utr.length >= 10;
+        const hasSlip = d.screenshot && d.screenshot.startsWith('data:image');
+
+        return `
+          <tr class="hover:bg-teal-950/30 transition">
+            <td class="p-2.5 text-[11px] text-slate-400">${d.date || ''} ${d.time || ''}</td>
+            <td class="p-2.5">
+              <div class="font-bold text-white">${escapeHtml(d.name || 'User')}</div>
+              <div class="text-[10px] text-amber-300 font-mono">+91 ${escapeHtml(d.phone)}</div>
+            </td>
+            <td class="p-2.5 font-black text-amber-300 text-sm">₹${d.amount}</td>
+            <td class="p-2.5">
+              <div class="font-mono text-xs font-bold text-teal-200 bg-black/40 px-2 py-1 rounded-lg border border-teal-800/50 inline-block">
+                ${escapeHtml(d.utr)}
+              </div>
+              <div class="text-[9px] ${utrValid ? 'text-emerald-400' : 'text-rose-400'} mt-0.5">
+                ${utrValid ? '● UTR Valid (12-Digit)' : '⚠️ Check UTR Length'}
+              </div>
+            </td>
+            <td class="p-2.5">
+              ${hasSlip ? `
+                <div class="flex items-center gap-1.5">
+                  <img src="${escapeHtml(d.screenshot)}" onclick="viewFullReceipt('${id}')" class="w-12 h-12 object-cover rounded-lg border border-teal-600 cursor-pointer hover:border-amber-400 hover:scale-105 transition shadow" title="Click to view full screenshot">
+                  <button onclick="viewFullReceipt('${id}')" class="text-[10px] bg-teal-900/60 hover:bg-teal-800 text-teal-200 px-2 py-1 rounded-lg border border-teal-700/50">
+                    <i class="fa-solid fa-expand"></i> View
+                  </button>
+                </div>
+              ` : `
+                <span class="text-[10px] text-slate-500 italic">No image</span>
+              `}
+            </td>
+            <td class="p-2.5">
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isApproved ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : (isPending ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-rose-500/20 text-rose-300')}">
+                ${escapeHtml(d.status.toUpperCase())}
+              </span>
+            </td>
+            <td class="p-2.5 text-right space-x-1 whitespace-nowrap">
+              ${isPending ? `
+                <button onclick="approveDeposit('${id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs shadow transition">
+                  <i class="fa-solid fa-check mr-1"></i> Verify &amp; Credit
+                </button>
+                <button onclick="rejectDeposit('${id}')" class="px-2 py-1.5 bg-rose-600/30 hover:bg-rose-600 text-rose-300 hover:text-white font-bold rounded-lg text-xs transition">
+                  Reject
+                </button>
+              ` : `
+                <span class="text-xs text-slate-500 italic">Completed</span>
+              `}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    /* Removed disabled legacy approveDeposit handler. */
+
+    /* Removed disabled legacy rejectDeposit handler. */
+
+    // RENDER WITHDRAWALS
+    function renderWithdrawalsList() {
+      const tbody = document.getElementById('withdrawalsTableBody');
+      const wIds = Object.keys(allWithdrawalsCache).sort((a, b) => new Date(allWithdrawalsCache[b]?.created_at || 0).getTime() - new Date(allWithdrawalsCache[a]?.created_at || 0).getTime());
+      const pendingList = wIds.filter(id => allWithdrawalsCache[id].status === 'pending');
+
+      document.getElementById('statPendingWithdrawals').innerText = pendingList.length;
+      document.getElementById('tabCountWithdrawals').innerText = pendingList.length;
+
+      if (wIds.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-500">No withdrawal requests have been received yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = wIds.map(id => {
+        const w = allWithdrawalsCache[id];
+        const isPending = w.status === 'pending';
+        const isApproved = w.status === 'approved';
+
+        return `
+          <tr class="hover:bg-teal-950/30 transition">
+            <td class="p-2.5 text-[11px] text-slate-400">${w.date || ''} ${w.time || ''}</td>
+            <td class="p-2.5">
+              <div class="font-bold text-white">${escapeHtml(w.name || 'User')}</div>
+              <div class="text-[10px] text-amber-300 font-mono">${escapeHtml(w.phone)}</div>
+            </td>
+            <td class="p-2.5 font-black text-rose-400 text-sm">₹${w.amount}</td>
+            <td class="p-2.5 text-xs font-bold text-amber-300">
+              ${w.payoutType === 'bank' && w.bankDetails ? `
+                <div class="space-y-0.5 font-sans">
+                  <div class="text-white text-[11px] font-bold"><i class="fa-solid fa-building-columns mr-1 text-teal-400"></i>${escapeHtml(w.bankDetails.holderName)}</div>
+                  <div class="font-mono text-[11px] text-amber-300">A/C: ${escapeHtml(w.bankDetails.accountNumber)}</div>
+                  <div class="font-mono text-[10px] text-slate-300">IFSC: ${escapeHtml(w.bankDetails.ifsc)} ${w.bankDetails.bankName ? '(' + escapeHtml(w.bankDetails.bankName) + ')' : ''}</div>
+                  <button type="button" data-copy="${escapeHtml(w.bankDetails.accountNumber)}" class="mt-0.5 text-[9px] bg-teal-900/60 px-1.5 py-0.5 rounded text-teal-200">Copy A/C</button>
+                </div>
+              ` : `
+                <div class="font-mono">
+                  ${escapeHtml(w.upi)}
+                  <button type="button" data-copy="${escapeHtml(w.upi)}" class="ml-1 text-[10px] bg-teal-900/40 px-1.5 py-0.5 rounded text-teal-300 hover:text-white">Copy</button>
+                </div>
+              `}
+            </td>
+            <td class="p-2.5">
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isApproved ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : (isPending ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-slate-500/20 text-slate-300')}">
+                ${escapeHtml(w.status.toUpperCase())}
+              </span>
+            </td>
+            <td class="p-2.5 text-right space-x-1">
+              ${isPending ? `
+                <button onclick="approveWithdrawal('${id}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs shadow">
+                  <i class="fa-solid fa-check mr-1"></i> Mark Paid
+                </button>
+                <button onclick="rejectWithdrawal('${id}')" class="px-2 py-1 bg-rose-600/30 hover:bg-rose-600 text-rose-300 hover:text-white font-bold rounded-lg text-xs">
+                  Refund
+                </button>
+              ` : `
+                <span class="text-xs text-slate-500 italic">Completed</span>
+              `}
+            </td>
+          </tr>
+        `;
+      }).join('');
+      tbody.querySelectorAll('[data-copy]').forEach(button => {
+        button.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(button.getAttribute('data-copy') || '');
+            alert('Copied successfully.');
+          } catch (_) {
+            alert('Copy is unavailable in this browser. Please copy the detail manually.');
+          }
+        });
+      });
+    }
+
+    /* Removed disabled legacy approveWithdrawal handler. */
+
+    /* Removed disabled legacy rejectWithdrawal handler. */
+
+    function renderAgentEarnings(earnings) {
+      const box = document.getElementById('agentEarningsList');
+      const keys = Object.keys(earnings);
+      if (keys.length === 0) {
+        box.innerText = 'No referral transactions recorded yet.';
+      } else {
+        box.innerHTML = keys.map(k => `<div>Agent ID: <b>${k}</b> &bull; Real Earned: <b>₹${parseFloat(earnings[k] || 0).toFixed(2)}</b></div>`).join('');
+      }
+    }
+
+    function getTodayFormattedDate() {
+      const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric' }).formatToParts(new Date());
+      const part = type => parts.find(p => p.type === type)?.value || '';
+      return `${part('day')}/${part('month')}/${part('year')}`;
+    }
+    function getTodayISODate() {
+      const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+      const part = type => parts.find(p => p.type === type)?.value || '';
+      return `${part('year')}-${part('month')}-${part('day')}`;
+    }
+    function formatResultDateForInput(value) {
+      const raw = String(value || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+      const m = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      return m ? `${m[3]}-${m[2]}-${m[1]}` : getTodayISODate();
+    }
+    function formatInputDateForStorage(value) {
+      const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+    }
+
+    /* Removed disabled legacy loadMarketExistingResult handler. */
+
+    /* Removed disabled legacy saveResultAndBroadcast handler. */
+
+    /* Removed disabled legacy resetMarketResult handler. */
+
+    /* Removed disabled legacy sendEventNotification handler. */
+
+    
+    // --- LIVE RISK & BET ANALYTICS (1:80 / 1:8) ---
+    /* Removed disabled legacy calculateLiveRiskAnalytics handler. */
+
+    // --- MARKET SCHEDULE & CUTOFF EDITOR ---
+    const defaultMarketList = [
+      { name: 'Shilong Morning Teer', frTime: '10:30 AM', srTime: '11:30 AM' },
+      { name: 'Khanapara Morning Teer', frTime: '10:30 AM', srTime: '11:30 AM' },
+      { name: 'Juwai Teer (Evening)', frTime: '02:00 PM', srTime: '02:45 PM' },
+      { name: 'Shillong Teer (Evening)', frTime: '03:15 PM', srTime: '04:15 PM' },
+      { name: 'Khanapara Teer (Evening)', frTime: '04:10 PM', srTime: '04:45 PM' },
+      { name: 'Shillong Night Teer', frTime: '08:30 PM', srTime: '09:30 PM' },
+      { name: 'Khanapara Night Teer', frTime: '10:30 PM', srTime: '11:30 PM' },
+      { name: 'Teer Play', frTime: '1 Min', srTime: '1 Min' }
+    ];
+
+    function renderScheduleCards() {
+      const container = document.getElementById('adminScheduleCards');
+      if (!container) return;
+      const savedSchedules = (window.__adminSettings || {}).market_schedules || {};
+      const scheduleList = defaultMarketList.map(m => ({ ...m, ...(savedSchedules[m.name] || {}) }));
+      container.innerHTML = scheduleList.map((m, idx) => `
+        <div class="bg-black/40 p-3 rounded-xl border border-teal-900/40 flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <div class="font-bold text-white text-xs">${m.name}</div>
+            <div class="text-[10px] text-slate-400">FR Draw: ${m.frTime} | SR Draw: ${m.srTime}</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="text" id="sch_fr_${idx}" value="${m.frTime}" placeholder="FR Time" class="bg-black/60 border border-teal-800 text-xs px-2 py-1 rounded text-white font-mono w-24">
+            <input type="text" id="sch_sr_${idx}" value="${m.srTime}" placeholder="SR Time" class="bg-black/60 border border-teal-800 text-xs px-2 py-1 rounded text-white font-mono w-24">
+            <button onclick="saveMarketSchedule('${m.name}', ${idx})" class="px-2.5 py-1 bg-amber-400 hover:bg-amber-300 text-teal-950 font-bold text-xs rounded transition">
+              Save
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    /* Removed disabled legacy saveMarketSchedule handler. */
+
+    // --- USER CONTROLS: BLOCK & PASSWORD RESET ---
+    /* Removed disabled legacy toggleBlockUser handler. */
+
+    /* Removed disabled legacy adminResetUserPassword handler. */
+
+    /* Removed disabled legacy saveSettings handler. */
+    // ===== Supabase-only admin implementation (overrides legacy Supabase handlers) =====
+    async function checkPass() {
+      const phone = (document.getElementById('adminPhone').value || '').replace(/\D/g, '');
+      const password = document.getElementById('passInput').value;
+      const err = document.getElementById('err');
+      err.classList.add('hidden');
+      try {
+        const data = await adminApi('admin_login', { phone, password }, false);
+        if (!data.is_admin || !data.session?.token) throw new Error('Admin access denied');
+        adminSessionToken = data.session.token;
+        adminUser = data.user;
+        document.getElementById('lockScreen').classList.add('hidden');
+        document.getElementById('dash').classList.remove('hidden');
+        await initAdminDataSync();
+        if (!window.__adminRefreshTimer) window.__adminRefreshTimer = setInterval(() => initAdminDataSync().catch(e => console.error(e)), 20000);
+      } catch (e) {
+        err.textContent = e.message || 'Login failed';
+        err.classList.remove('hidden');
+      }
+    }
+
+    async function initAdminDataSync() {
+      const data = await adminApi('admin_dashboard');
+      allUsersCache = {};
+      (data.users || []).forEach(u => { allUsersCache[u.phone] = { ...u, referredBy: u.referred_by || '', createdAt: u.created_at ? new Date(u.created_at).toLocaleString() : '', isBlocked: false }; });
+      allDepositsCache = {};
+      (data.deposits || []).forEach(d => { allDepositsCache[d.id] = { ...d, date: d.created_at ? new Date(d.created_at).toLocaleDateString('en-GB') : '', time: d.created_at ? new Date(d.created_at).toLocaleTimeString() : '', screenshot: d.screenshot_url || '' }; });
+      allWithdrawalsCache = {};
+      (data.withdrawals || []).forEach(w => { allWithdrawalsCache[w.id] = { ...w, date: w.created_at ? new Date(w.created_at).toLocaleDateString('en-GB') : '', time: w.created_at ? new Date(w.created_at).toLocaleTimeString() : '' }; });
+      window.__adminBets = data.bets || [];
+      window.__adminResults = data.results || {};
+      const resultDateInput = document.getElementById('resultDate');
+      if (resultDateInput && !resultDateInput.value) resultDateInput.value = getTodayISODate();
+      window.__adminSettings = data.settings || {};
+      renderUsersList(); renderDepositsList(); renderWithdrawalsList();
+      loadAdminSupportList().catch(() => {});
+      await loadTeerRoundIds();
+      const st = window.__adminSettings;
+      document.getElementById('cfgPhone').value = st.helpline || '';
+      document.getElementById('cfgUpi').value = st.deposit_upi || '';
+      document.getElementById('cfgMarquee').value = st.marquee_text || '';
+      const qrPreview = document.getElementById('cfgQrPreview');
+      if (st.deposit_qr_image && qrPreview) { qrPreview.src = st.deposit_qr_image; qrPreview.classList.remove('hidden'); }
+      loadMarketExistingResult();
+      renderScheduleCards();
+      renderAgentEarnings(data.agent_earnings || {});
+    }
+
+    async function loadTeerRoundIds() {
+      const select = document.getElementById('teerRoundIdSelect');
+      const history = document.getElementById('teerRoundHistory');
+      if (!select || !history) return;
+      try {
+        const data = await adminApi('admin_list_rounds', { limit: 120 });
+        const rounds = data.items || [];
+        window.__teerRoundCache = rounds;
+        select.innerHTML = '';
+        const selectable = rounds.filter(r => r.status !== 'settled');
+        if (!selectable.length) select.innerHTML = '<option value="">No upcoming round IDs</option>';
+        selectable.forEach(r => {
+          const option = document.createElement('option');
+          option.value = String(r.id);
+          option.textContent = `#${r.id} • ${r.result_type} • ${new Date(r.starts_at).toLocaleTimeString()} • ${r.status}`;
+          select.appendChild(option);
+        });
+        history.innerHTML = rounds.slice(0,30).map(r => `
+          <div class="flex justify-between gap-2 border-b border-teal-900/40 py-1.5">
+            <span class="text-amber-300 font-bold">#${r.id} • ${r.result_type}</span>
+            <span class="text-slate-300">${r.result_number == null ? '--' : String(r.result_number).padStart(2,'0')}</span>
+            <span class="text-slate-500">${r.result_source || r.status}</span>
+          </div>`).join('') || '<p class="text-slate-500">No round records.</p>';
+      } catch (e) {
+        select.innerHTML = '<option value="">Round IDs unavailable</option>';
+        history.textContent = 'Could not load round IDs: ' + (e.message || e);
+      }
+    }
+
+    async function saveTeerRoundOverride() {
+      const roundId = Number(document.getElementById('teerRoundIdSelect').value);
+      const resultNumber = Number(document.getElementById('teerRoundResultInput').value);
+      if (!Number.isSafeInteger(roundId) || roundId < 1 || !Number.isInteger(resultNumber) || resultNumber < 0 || resultNumber > 99) {
+        alert('Enter a valid round ID and a result from 00 to 99.');
+        return;
+      }
+      try {
+        const response = await adminApi('admin_set_round_result', { round_id: roundId, result_number: resultNumber });
+        document.getElementById('teerRoundResultInput').value = '';
+        await loadTeerRoundIds();
+        alert(`Result ${String(resultNumber).padStart(2,'0')} for round #${roundId} has been saved. It will be published when the round ends.`);
+      } catch (e) {
+        alert('Round result save failed: ' + (e.message || e));
+      }
+    }
+
+    let sourceResultPreviewDate = '';
+    let sourceResultPreviewMarket = '';
+
+    function loadMarketExistingResult() {
+      const market = document.getElementById('mkt').value;
+      sourceResultPreviewDate = '';
+      sourceResultPreviewMarket = '';
+      const current = (window.__adminResults || {})[market] || {};
+      const dateInput = document.getElementById('resultDate');
+      if (dateInput && !dateInput.value) dateInput.value = getTodayISODate();
+      const selectedDate = formatInputDateForStorage(dateInput?.value || getTodayISODate());
+      const sameDate = current.date === selectedDate;
+      document.getElementById('fr').value = sameDate && current.fr && current.fr !== '**' ? current.fr : '';
+      document.getElementById('sr').value = sameDate && current.sr && current.sr !== '**' ? current.sr : '';
+    }
+    function handleResultDateChange() {
+      const market = document.getElementById('mkt').value;
+      const current = (window.__adminResults || {})[market] || {};
+      const selectedDate = formatInputDateForStorage(document.getElementById('resultDate')?.value);
+      const sameDate = current.date === selectedDate;
+      document.getElementById('fr').value = sameDate && current.fr && current.fr !== '**' ? current.fr : '';
+      document.getElementById('sr').value = sameDate && current.sr && current.sr !== '**' ? current.sr : '';
+      sourceResultPreviewDate = '';
+      sourceResultPreviewMarket = '';
+    }
+
+    async function fetchSourceResultForSelectedMarket() {
+      const market = document.getElementById('mkt').value;
+      const button = document.querySelector('button[onclick="fetchSourceResultForSelectedMarket()"]');
+      if (button) { button.disabled = true; button.textContent = 'Fetching source result...'; }
+      try {
+        const response = await adminApi('admin_fetch_source_result', { market });
+        const preview = response.preview;
+        if (!preview || preview.market !== market || (!/^\d{2}$/.test(preview.fr || '') && !/^\d{2}$/.test(preview.sr || ''))) {
+          throw new Error('Source preview did not pass validation');
+        }
+        const existing = (window.__adminResults || {})[market] || {};
+        const sameDayExisting = existing.date === preview.date;
+        document.getElementById('fr').value = preview.fr || (sameDayExisting && existing.fr && existing.fr !== '**' ? existing.fr : '');
+        document.getElementById('sr').value = preview.sr || (sameDayExisting && existing.sr && existing.sr !== '**' ? existing.sr : '');
+        sourceResultPreviewDate = preview.date;
+        sourceResultPreviewMarket = market;
+        const previewDateInput = document.getElementById('resultDate');
+        if (previewDateInput) previewDateInput.value = formatResultDateForInput(preview.date);
+        alert(`Preview only — NOT published.\nMarket: ${market}\nDate: ${preview.date}\nFR: ${preview.fr} | SR: ${preview.sr}\n\nVerify the source numbers before pressing Save & Broadcast.`);
+      } catch (e) {
+        alert('Could not fetch a verified same-day result: ' + (e.message || e));
+      } finally {
+        if (button) { button.disabled = false; button.innerHTML = '<i class="fa-solid fa-cloud-arrow-down mr-1.5"></i> Fetch FR/SR from Result Website (Preview)'; }
+      }
+    }
+
+    async function saveResultAndBroadcast(roundOnly = 'both') {
+      const market = document.getElementById('mkt').value;
+      const enteredFR = document.getElementById('fr').value.trim();
+      const enteredSR = document.getElementById('sr').value.trim();
+      const current = (window.__adminResults || {})[market] || {};
+      const selectedDate = document.getElementById('resultDate')?.value || getTodayISODate();
+      const resultDate = sourceResultPreviewMarket === market && sourceResultPreviewDate
+        ? sourceResultPreviewDate
+        : formatInputDateForStorage(selectedDate);
+      if (!resultDate) { alert('Select the actual result date first.'); return; }
+      const sameDayExisting = current.date === resultDate;
+      // A one-round save preserves the other round's already-published value.
+      const fr = roundOnly === 'SR' ? (sameDayExisting && current.fr && current.fr !== '**' ? current.fr : '**') : (enteredFR || '**');
+      const sr = roundOnly === 'FR' ? (sameDayExisting && current.sr && current.sr !== '**' ? current.sr : '**') : (enteredSR || '**');
+      if (roundOnly === 'FR' && !/^\d{1,2}$/.test(enteredFR)) { alert('Enter a valid FR number (00–99) first.'); return; }
+      if (roundOnly === 'SR' && !/^\d{1,2}$/.test(enteredSR)) { alert('Enter a valid SR number (00–99) first.'); return; }
+      if (roundOnly === 'both' && fr === '**' && sr === '**') { alert('Enter FR or SR result before saving.'); return; }
+      try {
+        const saved = await adminApi('admin_save_result', { market, fr, sr, result_date: resultDate });
+        window.__adminResults = window.__adminResults || {};
+        window.__adminResults[market] = { fr, sr, date: resultDate };
+        sourceResultPreviewDate = '';
+        sourceResultPreviewMarket = '';
+        alert((roundOnly === 'FR' ? 'FR' : roundOnly === 'SR' ? 'SR' : 'FR + SR') + ' saved. ' +
+          (saved.push?.sent ? 'Notification sent to ' + saved.push.recipients + ' subscribers.' : 'Notification status: ' + (saved.push?.reason || 'not confirmed')) +
+          '\\nSaved result: FR ' + fr + ' | SR ' + sr);
+      } catch (e) { alert('Result save failed: ' + e.message); }
+    }
+
+    async function resetMarketResult(market) {
+      if (!confirm(`Reset results for ${market} to **?`)) return;
+      try {
+        await adminApi('admin_reset_result', { market });
+        window.__adminResults[market] = { fr: '**', sr: '**', date: '' };
+        loadMarketExistingResult();
+        alert('Result has been reset.');
+      } catch (e) { alert('Reset failed: ' + e.message); }
+    }
+
+    let pendingDepositQrImage = '';
+    document.getElementById('cfgQrImage')?.addEventListener('change', function () {
+      const file = this.files && this.files[0];
+      if (!file) return;
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 350000) {
+        alert('The QR image must be PNG, JPG, or WEBP and smaller than 350 KB.');
+        this.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingDepositQrImage = String(reader.result || '');
+        const preview = document.getElementById('cfgQrPreview');
+        preview.src = pendingDepositQrImage;
+        preview.classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    });
+    async function saveSettings() {
+      const payload = {
+        helpline: document.getElementById('cfgPhone').value.trim(),
+        deposit_upi: document.getElementById('cfgUpi').value.trim(),
+        deposit_qr_image: pendingDepositQrImage || (window.__adminSettings || {}).deposit_qr_image || '',
+        marquee_text: document.getElementById('cfgMarquee').value.trim(),
+        market_schedules: (window.__adminSettings || {}).market_schedules || {}
+      };
+      try {
+        await adminApi('admin_save_settings', payload);
+        window.__adminSettings = { ...payload };
+        pendingDepositQrImage = '';
+        alert('Settings saved to Supabase.');
+      } catch (e) { alert('Settings save failed: ' + e.message); }
+    }
+
+    async function approveDeposit(id) {
+      const d = allDepositsCache[id]; if (!d || !confirm(`Approve the ₹${d.amount} deposit and credit the wallet?`)) return;
+      try { await adminApi('admin_review_deposit', { deposit_id: id, review_action: 'approve' }); await initAdminDataSync(); alert('Deposit approved.'); }
+      catch (e) { alert('Approval failed: ' + e.message); }
+    }
+    async function rejectDeposit(id) {
+      if (!confirm('Reject this deposit?')) return;
+      try { await adminApi('admin_review_deposit', { deposit_id: id, review_action: 'reject' }); await initAdminDataSync(); alert('Deposit rejected.'); }
+      catch (e) { alert('Reject failed: ' + e.message); }
+    }
+    async function approveWithdrawal(id) {
+      if (!confirm('Mark this withdrawal as paid after sending the payout?')) return;
+      try { await adminApi('admin_review_withdrawal', { withdrawal_id: id, review_action: 'approve' }); await initAdminDataSync(); alert('Withdrawal marked paid.'); }
+      catch (e) { alert('Update failed: ' + e.message); }
+    }
+    async function rejectWithdrawal(id) {
+      if (!confirm('Reject this withdrawal and refund the wallet?')) return;
+      try { await adminApi('admin_review_withdrawal', { withdrawal_id: id, review_action: 'reject' }); await initAdminDataSync(); alert('Withdrawal rejected and refund handled by server.'); }
+      catch (e) { alert('Reject failed: ' + e.message); }
+    }
+    function toggleBlockUser() { alert('User blocking is not currently available in the Supabase schema/API. Direct database writes are disabled.'); }
+    async function adjustUserBalance(action) {
+      const user = activeModalUserPhone ? allUsersCache[activeModalUserPhone] : null;
+      if (!user || !user.id) return alert('Please select a valid user.');
+      const amount = Number(document.getElementById('adjustAmtInput').value);
+      const reason = document.getElementById('adjustReasonInput').value.trim();
+      if (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100) {
+        return alert('Enter a valid amount greater than 0 (no fixed maximum; up to 2 decimals).');
+      }
+      const direction = action === 'add' ? 'credit' : 'debit';
+      const label = direction === 'credit' ? 'ADD' : 'DEDUCT';
+      if (!confirm(label + ' ₹' + amount.toFixed(2) + ' ' + (direction === 'credit' ? 'to' : 'from') + ' ' + (user.name || 'this user') + "'s wallet?")) return;
+      try {
+        const response = await adminApi('admin_adjust_wallet', { user_id: user.id, amount, direction, description: reason });
+        user.balance = Number(response.result?.balance ?? response.balance);
+        document.getElementById('mUserBalance').innerText = '₹' + user.balance.toFixed(2);
+        document.getElementById('adjustAmtInput').value = '';
+        document.getElementById('adjustReasonInput').value = '';
+        renderUsersList();
+        alert('Wallet updated successfully. New balance: ₹' + user.balance.toFixed(2));
+      } catch (error) {
+        alert('Wallet adjustment failed: ' + (error.message || error));
+      }
+    }
+    async function saveMarketSchedule(mName, idx) {
+      const frTime = document.getElementById('sch_fr_' + idx).value.trim();
+      const srTime = document.getElementById('sch_sr_' + idx).value.trim();
+      const schedules = { ...((window.__adminSettings || {}).market_schedules || {}), [mName]: { frTime, srTime } };
+      try {
+        await adminApi('admin_save_settings', { helpline: document.getElementById('cfgPhone').value.trim(), deposit_upi: document.getElementById('cfgUpi').value.trim(), deposit_qr_image: pendingDepositQrImage || (window.__adminSettings || {}).deposit_qr_image || '', marquee_text: document.getElementById('cfgMarquee').value.trim(), market_schedules: schedules });
+        window.__adminSettings = { ...(window.__adminSettings || {}), market_schedules: schedules, deposit_qr_image: pendingDepositQrImage || (window.__adminSettings || {}).deposit_qr_image || '' };
+        pendingDepositQrImage = '';
+        alert(mName + ' schedule saved to Supabase.');
+      } catch (e) { alert('Schedule save failed: ' + e.message); }
+    }
+    // Broadcast All is handled by the Supabase account-api admin_send_push action.
+    async function sendEventNotification() {
+      const title = document.getElementById('eventTitle').value.trim();
+      const message = document.getElementById('eventMsg').value.trim();
+      if (!title || !message) { alert('Enter both a notification title and message.'); return; }
+      if (!confirm('Send and save this notification only for users active in the last 48 hours?')) return;
+      try {
+        const result = await adminApi('admin_send_push', { title, message });
+        document.getElementById('eventTitle').value = '';
+        document.getElementById('eventMsg').value = '';
+        alert('Notification saved for ' + Number(result.in_app_saved || 0) + ' active users. Push delivered to ' + Number(result.recipients || 0) + ' subscribed devices.');
+      } catch (e) {
+        alert('Notification could not be sent: ' + (e.message || e));
+      }
+    }
+
+    async function loadTodayBetSummary() {
+      const tbody = document.getElementById('todayBetSummaryRows');
+      if (!tbody) return;
+      tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-400">Loading today\'s bets…</td></tr>';
+      try {
+        const data = await adminApi('admin_today_bet_summary');
+        document.getElementById('todayBetDateLabel').textContent = 'India date: ' + data.date + ' • Previous dates excluded';
+        document.getElementById('todayBetTotalAmount').textContent = '₹' + Number(data.total_amount || 0).toFixed(2);
+        document.getElementById('todayBetTotalCount').textContent = String(Number(data.total_bets || 0));
+        tbody.innerHTML = '';
+        (data.items || []).forEach(item => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-teal-950/30';
+          [item.market, item.round || '—', item.number, '₹' + Number(item.amount || 0).toFixed(2), String(item.bets || 0)].forEach((value, index) => {
+            const td = document.createElement('td');
+            td.className = 'p-2 ' + (index === 3 ? 'text-right font-black text-emerald-300' : index === 2 ? 'font-mono font-bold text-amber-300' : index === 4 ? 'text-right' : '');
+            td.textContent = String(value);
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+        if (!tbody.children.length) tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-500">No bets placed today.</td></tr>';
+      } catch (error) {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-rose-300">Bet check failed: ' + escapeHtml(error.message || error) + '</td></tr>';
+      }
+    }
+
+      async function calculateLiveRiskAnalytics() {
+      const market = document.getElementById('analyticsMarketSelect').value;
+      const round = document.getElementById('analyticsRoundSelect').value;
+      const tbody = document.getElementById('riskTableRows');
+      try {
+        const bets = [];
+        let offset = 0;
+        let totalCount = 0;
+        do {
+          const page = await adminApi('admin_list_bets', { limit: 1000, offset });
+          const items = Array.isArray(page.items) ? page.items : [];
+          bets.push(...items);
+          totalCount = Number(page.total_count ?? bets.length);
+          offset += items.length;
+          if (offset >= totalCount) break;
+          if (items.length === 0) break;
+          if (offset >= 10000) {
+            throw new Error('More than 10,000 active bets are present. Ask support to run a full risk report.');
+          }
+        } while (true);
+
+        const marketBets = bets.filter(b => b.market === market && b.round === round);
+        const totalPool = marketBets.reduce((sum, bet) => sum + Number(bet.amount || 0), 0);
+        const projections = Array.from({ length: 100 }, (_, index) => {
+          const result = String(index).padStart(2, '0');
+          let directStake = 0;
+          let houseStake = 0;
+          let endingStake = 0;
+          for (const bet of marketBets) {
+            const amount = Number(bet.amount || 0);
+            const mode = String(bet.bet_mode || '').toLowerCase().replace(/[^a-z]/g, '');
+            const number = String(bet.bet_number ?? '').trim();
+            if (['direct', 'directguti', 'guti'].includes(mode) && number.padStart(2, '0') === result) {
+              directStake += amount;
+            } else if (mode === 'house' && number === result[0]) {
+              houseStake += amount;
+            } else if (mode === 'ending' && number === result[1]) {
+              endingStake += amount;
+            }
+          }
+          const winningStake = directStake + houseStake + endingStake;
+          const payout = directStake * 80 + (houseStake + endingStake) * 8;
+          return { result, winningStake, payout, net: totalPool - payout };
+        }).sort((a, b) => b.payout - a.payout);
+
+        const top = projections[0] || { result: '--', winningStake: 0, payout: 0, net: totalPool };
+        document.getElementById('kpiTotalPool').innerText = '₹' + totalPool.toFixed(2);
+        document.getElementById('kpiMaxLiability').innerText = '₹' + top.payout.toFixed(2);
+        document.getElementById('kpiTopGuti').innerText = top.winningStake > 0
+          ? top.result + ' (₹' + top.payout.toFixed(0) + ' payout)' : '--';
+        const status = document.getElementById('kpiRiskStatus');
+        status.className = 'text-xs font-bold ' + (top.net < 0 ? 'text-rose-400' : 'text-emerald-400');
+        status.innerText = top.net < 0
+          ? 'HIGH RISK (-₹' + Math.abs(top.net).toFixed(0) + ')'
+          : 'Safe / Profitable';
+
+        tbody.innerHTML = '';
+        for (const row of projections.filter(item => item.winningStake > 0)) {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-teal-950/20';
+          tr.innerHTML = '<td class="p-2 font-mono font-bold text-amber-300">' + row.result + '</td><td class="p-2 font-semibold">₹' + row.winningStake.toFixed(2) + '</td><td class="p-2 text-rose-400 font-bold">₹' + row.payout.toFixed(2) + '</td><td class="p-2 ' + (row.net >= 0 ? 'text-emerald-400' : 'text-rose-500') + ' font-bold">₹' + row.net.toFixed(2) + '</td><td class="p-2 text-right">' + (row.net < 0 ? 'CRITICAL RISK' : 'SAFE') + '</td>';
+          tbody.appendChild(tr);
+        }
+        if (!tbody.children.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-500">No active bets for this market and round.</td></tr>';
+        }
+      } catch (error) {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-rose-300">Analytics failed: ' + escapeHtml(error.message || error) + '</td></tr>';
+      }
+    }
+</script>
+
+  <!-- MODAL: FULL PAYMENT RECEIPT SCREENSHOT VIEWER -->
+  <div id="receiptViewerModal" class="fixed inset-0 bg-black/90 flex items-center justify-center p-4 z-50 hidden">
+    <div class="bg-[#0f1d21] border border-teal-800 rounded-3xl p-4 max-w-lg w-full space-y-3 shadow-2xl flex flex-col max-h-[90vh]">
+      <div class="flex justify-between items-center border-b border-teal-900 pb-2">
+        <div>
+          <h3 class="font-bold text-sm text-amber-400 flex items-center gap-1.5">
+            <i class="fa-solid fa-image"></i> Payment Receipt Screenshot
+          </h3>
+          <p id="receiptUserMeta" class="text-[11px] text-slate-400">User: -- | UTR: --</p>
+        </div>
+        <button onclick="closeReceiptViewer()" class="text-slate-400 hover:text-white p-1">
+          <i class="fa-solid fa-xmark text-xl"></i>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-auto bg-black/60 rounded-2xl p-2 flex items-center justify-center">
+        <img id="fullReceiptImg" src="" class="max-h-[65vh] w-auto rounded-xl object-contain shadow-2xl">
+      </div>
+
+      <div class="flex justify-end gap-2 pt-1 border-t border-teal-900">
+        <button onclick="closeReceiptViewer()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl text-xs">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>
