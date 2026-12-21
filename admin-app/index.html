@@ -591,7 +591,6 @@
     let adminUser = null;
     async function registerAdminPushIdentity() {
       try {
-        if (window.Te erAdminNative) return;
         const native = window.TeerAdminNative;
         if (!native) return;
         if (adminUser?.id) native.identifyAdmin(String(adminUser.id));
