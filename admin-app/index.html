@@ -589,6 +589,15 @@
     const ACCOUNT_API_KEY = 'sb_publishable_Z2ij7JqELoVfBQ75wrSrFg_bKDt3aj1';
     let adminSessionToken = null;
     let adminUser = null;
+    async function registerAdminPushIdentity() {
+      try {
+        if (window.Te erAdminNative) return;
+        const native = window.TeerAdminNative;
+        if (!native) return;
+        if (adminUser?.id) native.identifyAdmin(String(adminUser.id));
+        native.requestPermission();
+      } catch (e) { console.warn('Admin push registration:', e); }
+    }
     async function adminApi(action, payload = {}, authenticated = true) {
       const headers = { 'Content-Type': 'application/json', 'apikey': ACCOUNT_API_KEY, 'Authorization': 'Bearer ' + ACCOUNT_API_KEY };
       if (authenticated && adminSessionToken) headers['x-session-token'] = adminSessionToken;
@@ -620,6 +629,7 @@
         adminSessionToken = saved.token;
         adminUser = saved.user || null;
         await adminApi('admin_dashboard');
+        registerAdminPushIdentity();
         document.getElementById('lockScreen').classList.add('hidden');
         document.getElementById('dash').classList.remove('hidden');
         await initAdminDataSync();
@@ -1396,6 +1406,7 @@
         adminSessionToken = data.session.token;
         adminUser = data.user;
         saveAdminSession(data);
+        registerAdminPushIdentity();
         document.getElementById('lockScreen').classList.add('hidden');
         document.getElementById('dash').classList.remove('hidden');
         await initAdminDataSync();
