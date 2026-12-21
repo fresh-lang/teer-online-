@@ -1181,7 +1181,7 @@
     /* Removed disabled legacy sendEventNotification handler. */
 
     
-    // --- LIVE RISK & BET ANALYTICS (1:90) ---
+    // --- LIVE RISK & BET ANALYTICS (1:80 / 1:8) ---
     /* Removed disabled legacy calculateLiveRiskAnalytics handler. */
 
     // --- MARKET SCHEDULE & CUTOFF EDITOR ---
@@ -1584,7 +1584,7 @@
             }
           }
           const winningStake = directStake + houseStake + endingStake;
-          const payout = directStake * 90 + (houseStake + endingStake) * 9;
+          const payout = directStake * 80 + (houseStake + endingStake) * 8;
           return { result, winningStake, payout, net: totalPool - payout };
         }).sort((a, b) => b.payout - a.payout);
 
