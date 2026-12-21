@@ -3101,9 +3101,9 @@
     }
 
     function openSupportWebsiteFromApp() {
-      // Route to the authenticated private inbox; legacy ticket-link APIs are not deployed.
-      switchTab('support');
-      openAgentChat('general');
+      if (!state.user || !accountSessionToken) { showAppToast('Please log in to contact an agent.'); openAuthModal(); return; }
+      const url = new URL('support-chat.html', window.location.href);
+      window.location.href = url.href;
     }
 
     (function initAiSearchDate(){ const d=document.getElementById('aiSearchDate'); if(d) d.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); })();
