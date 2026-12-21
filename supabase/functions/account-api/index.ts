@@ -183,6 +183,45 @@ function dateDmyToIso(value: string): string {
 // the Supabase secret ONESIGNAL_REST_API_KEY; without it, messages stay pending.
 const ONESIGNAL_APP_ID = "5c602eb8-04b1-4007-8edf-936fd353fcc1";
 
+// Send transaction alerts only to devices identified as admin:<app_users.id>.
+// This shares the existing Teer Online OneSignal app without targeting player subscriptions.
+async function sendAdminActivityPush(title: string, message: string, eventId: string) {
+  try {
+    const restKey = Deno.env.get("ONESIGNAL_REST_API_KEY")?.trim();
+    if (!restKey) { console.warn("Admin push skipped: OneSignal REST key is not configured."); return; }
+    const { data: allowRows, error: allowError } = await supabase.from("admin_allowlist")
+      .select("phone").eq("is_active", true);
+    if (allowError) throw allowError;
+    const phones = [...new Set((allowRows ?? []).map((x: any) => cleanPhone(x.phone)).filter((x: string) => x.length === 10))];
+    if (!phones.length) return;
+    const { data: adminUsers, error: usersError } = await supabase.from("app_users")
+      .select("id,phone").in("phone", phones);
+    if (usersError) throw usersError;
+    const externalIds = [...new Set((adminUsers ?? []).map((x: any) => "admin:" + String(x.id)))];
+    if (!externalIds.length) return;
+    const response = await fetch("https://api.onesignal.com/notifications", {
+      method: "POST",
+      headers: { "Authorization": "Key " + restKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        app_id: ONESIGNAL_APP_ID,
+        include_aliases: { external_id: externalIds },
+        target_channel: "push",
+        headings: { en: title },
+        contents: { en: message },
+        data: { kind: "admin_activity", event_id: eventId },
+        name: "Teer Online admin activity " + eventId,
+        priority: 10,
+      }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.errors) console.error("Admin activity push failed:", response.status, payload.errors ?? payload);
+    else console.info("Admin activity push accepted:", eventId, payload.recipients ?? 0);
+  } catch (error) {
+    console.error("Admin activity push error:", error);
+  }
+}
+
+
 async function queueMarketOffPushNotifications() {
   const now = new Date();
   const localParts = new Intl.DateTimeFormat("en-CA", {
@@ -666,6 +705,12 @@ async function settleBetsForResultDate(market: string, round: "FR" | "SR", resul
   const settled = [];
   for (const bet of activeBets ?? []) {
     settled.push(await rpc("api_settle_bet", { p_bet_id: bet.id, p_result_number: resultNumber }));
+    const { data: settledBet, error: settledBetError } = await supabase.from("bets").select("id,user_id,market,status,payout").eq("id", bet.id).maybeSingle();
+    if (settledBetError) console.warn("Settled bet notification lookup failed:", settledBetError.message);
+    else if (settledBet?.status === "won" && Number(settledBet.payout) > 0) {
+      const { data: winner } = await supabase.from("app_users").select("uid,name").eq("id", settledBet.user_id).maybeSingle();
+      await sendAdminActivityPush("Bet WON", (winner?.name || "User") + " • UID " + (winner?.uid || "—") + " • " + market + " • Payout ₹" + Number(settledBet.payout).toLocaleString("en-IN"), "win:" + bet.id);
+    }
   }
   return settled;
 }
@@ -2014,6 +2059,8 @@ Deno.serve(async (req) => {
         console.error("Batch bet failed:", message);
         return json({ error: message.slice(0, 220) }, 400, origin);
       }
+      const totalAmount = selections.reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0);
+      await sendAdminActivityPush("New bet placed", (user.name || "User") + " • UID " + (user.uid || "—") + " • " + market + " • " + selections.length + " bets • ₹" + totalAmount.toLocaleString("en-IN"), "bet-batch:" + clientRefPrefix);
       return json({ success: true, result }, 200, origin);
     }
 
@@ -2046,6 +2093,7 @@ Deno.serve(async (req) => {
           p_amount: amount,
           p_round_id: roundId,
         });
+        await sendAdminActivityPush("New bet placed", (user.name || "User") + " • UID " + (user.uid || "—") + " • " + market + " " + round + " • ₹" + amount.toLocaleString("en-IN"), "bet:" + clientRef);
         return json({ success: true, result }, 200, origin);
       }
       const result = await rpc("api_place_bet", {
@@ -2057,6 +2105,7 @@ Deno.serve(async (req) => {
         p_bet_number: betNumber,
         p_amount: amount,
       });
+      await sendAdminActivityPush("New bet placed", (user.name || "User") + " • UID " + (user.uid || "—") + " • " + market + " " + round + " • ₹" + amount.toLocaleString("en-IN"), "bet:" + clientRef);
       return json({ success: true, result }, 200, origin);
     }
 
@@ -2685,6 +2734,7 @@ Deno.serve(async (req) => {
         p_amount: amount,
         p_payout_details: payoutDetails,
       });
+      await sendAdminActivityPush("Withdrawal request", (user.name || "User") + " • UID " + (user.uid || "—") + " • ₹" + amount.toLocaleString("en-IN"), "withdrawal:" + String((request as any)?.id ?? crypto.randomUUID()));
       return json({ success: true, request }, 200, origin);
     }
 
@@ -2752,6 +2802,7 @@ Deno.serve(async (req) => {
         p_utr: utr,
         p_screenshot_url: screenshotUrl,
       });
+      await sendAdminActivityPush("Deposit request", (user.name || "User") + " • UID " + (user.uid || "—") + " • ₹" + amount.toLocaleString("en-IN"), "deposit:" + String((result as any)?.id ?? crypto.randomUUID()));
       return json({ success: true, request: result }, 200, origin);
     }
 
