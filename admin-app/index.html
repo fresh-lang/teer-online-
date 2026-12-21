@@ -598,6 +598,41 @@
       return data;
     }
 
+    // Persist the 30-day server-issued admin session on this device.
+    const ADMIN_SESSION_STORAGE_KEY = 'teer_admin_session_v1';
+    function saveAdminSession(data) {
+      const record = { token: data.session.token, expires_at: data.session.expires_at, user: data.user };
+      localStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(record));
+    }
+    function clearAdminSession() {
+      localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+      adminSessionToken = null;
+      adminUser = null;
+    }
+    async function restoreAdminSession() {
+      try {
+        const raw = localStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
+        if (!raw) return false;
+        const saved = JSON.parse(raw);
+        if (!saved.token || !saved.expires_at || Date.parse(saved.expires_at) <= Date.now()) {
+          clearAdminSession(); return false;
+        }
+        adminSessionToken = saved.token;
+        adminUser = saved.user || null;
+        await adminApi('admin_dashboard');
+        document.getElementById('lockScreen').classList.add('hidden');
+        document.getElementById('dash').classList.remove('hidden');
+        await initAdminDataSync();
+        startAdminActivityFeed();
+        if (!window.__adminRefreshTimer) window.__adminRefreshTimer = setInterval(() => initAdminDataSync().catch(e => console.error(e)), 20000);
+        return true;
+      } catch (e) {
+        clearAdminSession();
+        return false;
+      }
+    }
+    window.addEventListener('load', () => { restoreAdminSession(); });
+
     // Live activity feed: authenticated admin-only endpoint, polled while panel is open.
     let activitySeen = new Set();
     let activityPrimed = false;
@@ -1360,6 +1395,7 @@
         if (!data.is_admin || !data.session?.token) throw new Error('Admin access denied');
         adminSessionToken = data.session.token;
         adminUser = data.user;
+        saveAdminSession(data);
         document.getElementById('lockScreen').classList.add('hidden');
         document.getElementById('dash').classList.remove('hidden');
         await initAdminDataSync();
