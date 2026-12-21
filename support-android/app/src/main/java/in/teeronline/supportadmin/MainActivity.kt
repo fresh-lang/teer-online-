@@ -12,6 +12,8 @@ class MainActivity : Activity() {
         web = WebView(this)
         setContentView(web)
         web.settings.javaScriptEnabled = true
+        web.settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+        web.clearCache(true)
         web.settings.domStorageEnabled = true
         web.settings.allowFileAccess = false
         web.settings.userAgentString = web.settings.userAgentString + " TeerSupportAdminAndroid"
@@ -20,7 +22,7 @@ class MainActivity : Activity() {
                 return !url.startsWith("https://fresh-lang.github.io/") && !url.startsWith("https://qzbqmbrzmfggzzeufkyh.supabase.co/")
             }
         }
-        if (savedInstanceState == null) web.loadUrl("https://fresh-lang.github.io/teer-online-/support-admin-app/") else web.restoreState(savedInstanceState)
+        if (savedInstanceState == null) web.loadUrl("https://fresh-lang.github.io/teer-online-/support-admin-app/?v=20261222a") else web.restoreState(savedInstanceState)
     }
     override fun onSaveInstanceState(outState: Bundle) { web.saveState(outState); super.onSaveInstanceState(outState) }
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else super.onBackPressed() }
