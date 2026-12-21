@@ -98,6 +98,21 @@
       </div>
     </div>
 
+    <!-- Live user activity notifications -->
+    <section id="liveActivityCard" class="bg-[#0f1d21] border border-amber-500/40 rounded-2xl p-4 space-y-3 shadow-lg">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="font-black text-amber-300 text-sm"><i class="fa-solid fa-bell mr-2"></i>Live User Activity</h2>
+          <p class="text-[10px] text-slate-400">Deposits • Withdrawals • Bets • Wins</p>
+        </div>
+        <span id="activityLiveStatus" class="text-[10px] text-emerald-300 font-bold">CONNECTING…</span>
+      </div>
+      <div id="activityNoticeList" class="space-y-2 max-h-72 overflow-y-auto">
+        <p class="text-xs text-slate-500">Waiting for activity…</p>
+      </div>
+      <p class="text-[10px] text-slate-500">Admin panel checks for new activity every 10 seconds while open.</p>
+    </section>
+
     <!-- Quick Stats Cards -->
     <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5">
       <div class="bg-[#0f1d21] border border-teal-900/50 p-3 rounded-2xl">
@@ -581,6 +596,66 @@
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || ('API error ' + response.status));
       return data;
+    }
+
+    // Live activity feed: authenticated admin-only endpoint, polled while panel is open.
+    let activitySeen = new Set();
+    let activityPrimed = false;
+    let activityPollBusy = false;
+    function activityLabel(item) {
+      const who = item.name || ('UID ' + (item.uid || 'User'));
+      const amount = '₹' + Number(item.amount || 0).toLocaleString('en-IN', {maximumFractionDigits:2});
+      if (item.kind === 'deposit') return {title:'Deposit request',detail:who+' • '+amount+' • '+(item.status||'pending'),tone:'text-amber-300'};
+      if (item.kind === 'withdrawal') return {title:'Withdrawal request',detail:who+' • '+amount+' • '+(item.status||'pending'),tone:'text-rose-300'};
+      if (item.kind === 'win') return {title:'Bet WON',detail:who+' • '+(item.market||'Teer')+' • Payout '+amount,tone:'text-emerald-300'};
+      return {title:'New bet placed',detail:who+' • '+(item.market||'Teer')+' • Bet '+amount,tone:'text-sky-300'};
+    }
+    function renderActivity(items, freshIds) {
+      const box=document.getElementById('activityNoticeList'); if(!box) return;
+      if(!items.length){box.innerHTML='<p class="text-xs text-slate-500">No recent activity yet.</p>';return;}
+      box.innerHTML=items.map(item=>{
+        const x=activityLabel(item);
+        const date=item.created_at?new Date(item.created_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'';
+        const fresh=freshIds.has(item.event_id);
+        return '<div class="rounded-xl border '+(fresh?'border-amber-400/60 bg-amber-400/10':'border-teal-900/60 bg-black/20')+' p-2.5 flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-xs font-extrabold '+x.tone+'">'+x.title+(fresh?' <span class="text-[9px] text-amber-200">NEW</span>':'')+'</div><div class="text-[11px] text-slate-200 mt-0.5 break-words">'+x.detail+'</div><div class="text-[9px] text-slate-500 mt-1">'+date+'</div></div><i class="fa-solid fa-circle '+(fresh?'text-amber-400':'text-slate-700')+' text-[7px] mt-1"></i></div>';
+      }).join('');
+    }
+    async function pollAdminActivity() {
+      if(!adminSessionToken || activityPollBusy) return;
+      activityPollBusy=true;
+      try {
+        const data=await adminApi('admin_activity_feed');
+        const items=data.items||[];
+        const fresh=new Set();
+        if(activityPrimed){
+          for(const item of items) if(!activitySeen.has(item.event_id)) fresh.add(item.event_id);
+        }
+        for(const item of items) activitySeen.add(item.event_id);
+        activitySeen=new Set([...activitySeen].slice(-500));
+        renderActivity(items,fresh);
+        const status=document.getElementById('activityLiveStatus');
+        if(status) status.textContent='● LIVE • 10 SEC';
+        if(fresh.size){
+          const newest=items.find(x=>fresh.has(x.event_id));
+          if(newest && 'Notification' in window && Notification.permission==='granted'){
+            const x=activityLabel(newest);
+            try { new Notification('Teer Online Admin • '+x.title,{body:x.detail,tag:newest.event_id}); } catch(_){}
+          }
+          const card=document.getElementById('liveActivityCard');
+          if(card){card.classList.add('ring-2','ring-amber-400');setTimeout(()=>card.classList.remove('ring-2','ring-amber-400'),1800);}
+        }
+        activityPrimed=true;
+      } catch(e) {
+        const status=document.getElementById('activityLiveStatus');
+        if(status) status.textContent='OFFLINE';
+        console.warn('Admin activity feed:',e);
+      } finally { activityPollBusy=false; }
+    }
+    function startAdminActivityFeed(){
+      pollAdminActivity();
+      if(!window.__adminActivityTimer) window.__adminActivityTimer=setInterval(pollAdminActivity,10000);
+      const enable=document.getElementById('enableAdminNotifications');
+      if(enable) enable.onclick=async()=>{if('Notification' in window){const p=await Notification.requestPermission();enable.textContent=p==='granted'?'Browser alerts enabled':'Alerts not enabled';}};
     }
 
     let selectedAdminSupportConversation = null;
@@ -1288,6 +1363,7 @@
         document.getElementById('lockScreen').classList.add('hidden');
         document.getElementById('dash').classList.remove('hidden');
         await initAdminDataSync();
+        startAdminActivityFeed();
         if (!window.__adminRefreshTimer) window.__adminRefreshTimer = setInterval(() => initAdminDataSync().catch(e => console.error(e)), 20000);
       } catch (e) {
         err.textContent = e.message || 'Login failed';
