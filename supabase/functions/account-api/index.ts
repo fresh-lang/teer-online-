@@ -2432,7 +2432,33 @@ Deno.serve(async (req) => {
       }
     }
 
-    if (["admin_dashboard", "admin_adjust_wallet", "admin_save_result", "admin_reset_result", "admin_save_settings", "admin_fetch_source_result", "admin_active_users", "admin_user_activity"].includes(action)) {
+      if (action === "admin_activity_feed") {
+        const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        const [depositsQ, withdrawalsQ, betsQ] = await Promise.all([
+          supabase.from("deposit_requests").select("id,user_id,amount,status,created_at").gte("created_at", since).order("created_at", { ascending: false }).limit(40),
+          supabase.from("withdrawal_requests").select("id,user_id,amount,status,created_at").gte("created_at", since).order("created_at", { ascending: false }).limit(40),
+          supabase.from("bets").select("id,user_id,market,amount,status,payout,created_at,settled_at").gte("created_at", since).order("created_at", { ascending: false }).limit(100),
+        ]);
+        for (const q of [depositsQ, withdrawalsQ, betsQ]) if (q.error) throw q.error;
+        const ids = [...new Set([...(depositsQ.data ?? []), ...(withdrawalsQ.data ?? []), ...(betsQ.data ?? [])].map((x: any) => x.user_id).filter(Boolean))];
+        const { data: users, error: usersError } = ids.length
+          ? await supabase.from("app_users").select("id,uid,name,phone").in("id", ids)
+          : { data: [], error: null };
+        if (usersError) throw usersError;
+        const byId = Object.fromEntries((users ?? []).map((u: any) => [u.id, u]));
+        const events: any[] = [];
+        for (const row of depositsQ.data ?? []) events.push({ event_id: "deposit:" + row.id, kind: "deposit", ...row, ...(byId[row.user_id] ?? {}) });
+        for (const row of withdrawalsQ.data ?? []) events.push({ event_id: "withdrawal:" + row.id, kind: "withdrawal", ...row, ...(byId[row.user_id] ?? {}) });
+        for (const row of betsQ.data ?? []) {
+          const user = byId[row.user_id] ?? {};
+          events.push({ event_id: "bet:" + row.id, kind: "bet", ...row, ...user });
+          if (row.status === "won" && row.settled_at) events.push({ event_id: "win:" + row.id, kind: "win", amount: row.payout, market: row.market, status: row.status, created_at: row.settled_at, ...user });
+        }
+        events.sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+        return json({ success: true, items: events.slice(0, 100) }, 200, origin);
+      }
+
+    if (["admin_dashboard", "admin_adjust_wallet", "admin_save_result", "admin_reset_result", "admin_save_settings", "admin_fetch_source_result", "admin_active_users", "admin_user_activity", "admin_activity_feed"].includes(action)) {
       const admin = await getSession(req);
       if (!admin || !admin.id) return json({ error: "Please login again" }, 401, origin);
       if (!(await requireAdmin(admin))) return json({ error: "Admin access denied" }, 403, origin);
