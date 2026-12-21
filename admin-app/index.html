@@ -19,7 +19,7 @@
   const RELEASES_API = 'https://api.github.com/repos/fresh-lang/teer-online-/releases';
   function isInstalledAdminApp() {
     return (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
-      window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true || /TeerAdminAndroid/.test(navigator.userAgent);
   }
   async function checkAdminUpdate() {
     if (!isInstalledAdminApp()) return;
