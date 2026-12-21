@@ -24,9 +24,11 @@
   async function checkAdminUpdate() {
     if (!isInstalledAdminApp()) return;
     try {
-      const response = await fetch(RELEASES_API + '/tags/admin-apk-latest', {cache:'no-store', headers:{'Accept':'application/vnd.github+json'}});
+      const response = await fetch(RELEASES_API + '?per_page=100', {cache:'no-store', headers:{'Accept':'application/vnd.github+json'}});
       if (!response.ok) return;
-      const release = await response.json();
+      const releases = await response.json();
+      const release = (Array.isArray(releases) ? releases : []).filter(r => /^admin-apk-\\d+$/.test(String(r.tag_name || ''))).sort((a,b) => Number(String(b.tag_name).replace('admin-apk-','')) - Number(String(a.tag_name).replace('admin-apk-','')))[0];
+      if (!release) return;
       const tag = String(release.tag_name || '');
       const match = tag.match(/^admin-apk-(\\d+)$/);
       const latest = match ? Number(match[1]) : 0;
