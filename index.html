@@ -287,11 +287,11 @@
                 </div>
               </div>
               <div class="flex items-center justify-between bg-teal-900/60 p-1.5 rounded-xl border border-teal-700/40 text-[10px]">
-                <div class="text-center font-bold text-teal-100">GUTI <span class="text-amber-300">10-900/-</span></div>
+                <div class="text-center font-bold text-teal-100">GUTI <span class="text-amber-300">10-800/-</span></div>
                 <div class="w-px h-3 bg-teal-700"></div>
-                <div class="text-center font-bold text-teal-100">HOUSE <span class="text-amber-300">10-90</span></div>
+                <div class="text-center font-bold text-teal-100">HOUSE <span class="text-amber-300">10-80</span></div>
                 <div class="w-px h-3 bg-teal-700"></div>
-                <div class="text-center font-bold text-teal-100">ENDING <span class="text-amber-300">10-90</span></div>
+                <div class="text-center font-bold text-teal-100">ENDING <span class="text-amber-300">10-80</span></div>
               </div>
               <div class="flex gap-2">
                 <button type="button" onclick="openDepositModal()" class="flex-1 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-[11px] text-center shadow">
@@ -660,7 +660,7 @@
           <span class="flex items-center gap-3"><i class="fa-solid fa-chart-column w-4 text-teal-800"></i> Result Chart</span>
           <i class="fa-solid fa-chevron-right text-[10px] text-slate-400"></i>
         </a>
-        <a onclick="alert('Rates: Direct Guti 1:90 | House 1:9 | Ending 1:9'); toggleDrawer()" class="p-3 flex items-center justify-between hover:bg-slate-50 cursor-pointer">
+        <a onclick="alert('Rates: Direct Guti 1:80 | House 1:8 | Ending 1:8'); toggleDrawer()" class="p-3 flex items-center justify-between hover:bg-slate-50 cursor-pointer">
           <span class="flex items-center gap-3"><i class="fa-solid fa-chart-line w-4 text-teal-800"></i> Game Rates</span>
           <i class="fa-solid fa-chevron-right text-[10px] text-slate-400"></i>
         </a>
@@ -783,9 +783,9 @@
           </div>
 
           <div class="flex gap-1.5">
-            <button onclick="selectBetMode('direct')" id="modeBtnDirect" class="flex-1 py-1.5 bg-amber-400 text-teal-950 font-bold rounded-lg border border-amber-500 shadow-sm">Direct Guti (1:90)</button>
-            <button onclick="selectBetMode('house')" id="modeBtnHouse" class="flex-1 py-1.5 bg-slate-100 text-slate-700 font-bold rounded-lg border">House (1:9)</button>
-            <button onclick="selectBetMode('ending')" id="modeBtnEnding" class="flex-1 py-1.5 bg-slate-100 text-slate-700 font-bold rounded-lg border">Ending (1:9)</button>
+            <button onclick="selectBetMode('direct')" id="modeBtnDirect" class="flex-1 py-1.5 bg-amber-400 text-teal-950 font-bold rounded-lg border border-amber-500 shadow-sm">Direct Guti (1:80)</button>
+            <button onclick="selectBetMode('house')" id="modeBtnHouse" class="flex-1 py-1.5 bg-slate-100 text-slate-700 font-bold rounded-lg border">House (1:8)</button>
+            <button onclick="selectBetMode('ending')" id="modeBtnEnding" class="flex-1 py-1.5 bg-slate-100 text-slate-700 font-bold rounded-lg border">Ending (1:8)</button>
           </div>
 
           <!-- Direct Guti 00-99 Grid -->
@@ -2144,9 +2144,9 @@
       const endingLabel = document.getElementById('modeBtnEnding');
       const gutiTitle = document.querySelector('#directGutiSection span');
 
-      if (directLabel) directLabel.innerText = "Direct Guti (1:90)";
-      if (houseLabel) houseLabel.innerText = "House (1:9)";
-      if (endingLabel) endingLabel.innerText = "Ending (1:9)";
+      if (directLabel) directLabel.innerText = "Direct Guti (1:80)";
+      if (houseLabel) houseLabel.innerText = "House (1:8)";
+      if (endingLabel) endingLabel.innerText = "Ending (1:8)";
       if (gutiTitle) gutiTitle.innerText = "Choose Direct Guti (00 - 99):";
 
       for (let i = startNum; i <= endNum; i++) {
@@ -2296,7 +2296,7 @@
       document.getElementById('totalBetCost').innerText = '₹' + totalCost.toFixed(2);
 
       let potential = 0;
-      let mult = (state.betMode === 'direct') ? 90 : 9;
+      let mult = (state.betMode === 'direct') ? 80 : 8;
       // Both Sides creates one FR bet and one SR bet for every selected number.
       potential = amt * mult * count * roundMultiplier;
       document.getElementById('potentialWin').innerText = count > 0 ? '₹' + potential.toFixed(2) : '₹0.00';
